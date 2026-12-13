@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 use App\Core\Auth;
 use App\Core\BusinessRuleException;
 use App\Core\Database as DB;
+use App\Core\Tenant;
 use App\Models\Farm;
 use App\Models\Party;
 use App\Models\Shed;
@@ -85,8 +86,40 @@ class Hooks
         ];
     }
 
+    /** Plan limits set by the Super Admin on the organisation (blank = no limit). */
+    public static function enforceLimit(string $what): void
+    {
+        $org = DB::one('SELECT max_farms, max_users FROM organisations WHERE id=?', [Tenant::id()]);
+        $max = $org[$what === 'farms' ? 'max_farms' : 'max_users'] ?? null;
+        if ($max === null || $max === '') {
+            return;
+        }
+        $count = (int) DB::value("SELECT COUNT(*) FROM `$what` WHERE organisation_id=? AND deleted_at IS NULL", [Tenant::id()]);
+        if ($count >= (int) $max) {
+            throw new BusinessRuleException($what === 'farms'
+                ? __('Your plan allows :n farms. Contact us to raise the limit.', ['n' => (int) $max])
+                : __('Your plan allows :n users. Contact us to raise the limit.', ['n' => (int) $max]));
+        }
+    }
+
+    public static function farmBeforeSave(array $d, ?int $id): array
+    {
+        if (!$id) {
+            self::enforceLimit('farms');
+        }
+        return $d;
+    }
+
     public static function userBeforeSave(array $d, ?int $id): array
     {
+        if (!$id) {
+            self::enforceLimit('users');
+        }
+        $actorIsSuper = Auth::user()['role_slug'] === 'super_admin';
+        $superRole = (int) DB::value("SELECT id FROM roles WHERE slug='super_admin'");
+        if (!$actorIsSuper && ((int) $d['role_id'] === $superRole || ($id && (int) DB::value('SELECT role_id FROM users WHERE id=?', [$id]) === $superRole))) {
+            throw new \App\Core\ForbiddenException(__('Only a platform Super Admin can manage Super Admin accounts.'));
+        }
         $password = (string) ($d['password'] ?? '');
         if (!$id && $password === '') {
             throw new BusinessRuleException('Enter a password for the new user.');
@@ -128,7 +161,10 @@ class Hooks
     public static function userBeforeDelete(array $row): void
     {
         if ((int) $row['id'] === Auth::id()) {
-            throw new BusinessRuleException('You cannot delete your own account.');
+            throw new BusinessRuleException(__('You cannot delete your own account.'));
+        }
+        if (Auth::user()['role_slug'] !== 'super_admin' && (int) $row['role_id'] === (int) DB::value("SELECT id FROM roles WHERE slug='super_admin'")) {
+            throw new \App\Core\ForbiddenException(__('Only a platform Super Admin can manage Super Admin accounts.'));
         }
     }
 
@@ -151,6 +187,11 @@ class Hooks
             $d['published_at'] = $cur ?: date('Y-m-d H:i:s');
         }
         return $d;
+    }
+
+    public static function organisationAfterSave(int $id, array $d): void
+    {
+        \App\Services\OrganisationService::ensureDefaults($id);
     }
 
     public static function messageRead(array $row): void

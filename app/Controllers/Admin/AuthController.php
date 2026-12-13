@@ -5,6 +5,7 @@ use App\Core\Activity;
 use App\Core\Auth;
 use App\Core\BusinessRuleException;
 use App\Core\Database as DB;
+use App\Core\I18n;
 use App\Core\Request;
 use App\Core\Session;
 use App\Core\Validator;
@@ -80,7 +81,9 @@ class AuthController extends AdminController
             throw new BusinessRuleException('Too many failed sign-ins. Try again in ' . config('app.login_lock_minutes') . ' minutes.');
         }
 
-        $user = DB::one("SELECT id, password_hash FROM users WHERE email=? AND status='active' AND deleted_at IS NULL", [$email]);
+        $user = DB::one("SELECT u.id, u.password_hash, u.organisation_id, u.locale, r.slug role_slug, o.status org_status, o.locale org_locale FROM users u JOIN roles r ON r.id=u.role_id
+            LEFT JOIN organisations o ON o.id=u.organisation_id AND o.deleted_at IS NULL
+            WHERE u.email=? AND u.status='active' AND u.deleted_at IS NULL", [$email]);
         // Verifies against a dummy hash when the user is unknown, so timing does not reveal which emails exist.
         $hash = $user['password_hash'] ?? '$2y$10$usesomesillystringforsalt$0000000000000000000000000000000';
         if (!password_verify($password, $hash) || !$user) {
@@ -88,8 +91,16 @@ class AuthController extends AdminController
             throw new BusinessRuleException('That email or password is not correct.');
         }
 
+        if ($user['role_slug'] !== 'super_admin' && $user['org_status'] !== 'active') {
+            throw new BusinessRuleException(__('This organisation account is suspended. Contact support to restore access.'));
+        }
         DB::query('DELETE FROM login_attempts WHERE email=?', [$email]);
         Auth::login((int) $user['id']);
+        $_SESSION['active_org'] = $user['organisation_id'];
+        $pick = $user['locale'] ?: ($user['org_locale'] ?: null);
+        if (I18n::valid($pick)) {
+            $_SESSION['locale'] = $pick;
+        }
         if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
             DB::update('users', ['password_hash' => password_hash($password, PASSWORD_DEFAULT)], (int) $user['id']);
         }
@@ -103,6 +114,22 @@ class AuthController extends AdminController
         Activity::log('logout', 'user', Auth::id());
         Auth::logout();
         redirect('admin/login');
+    }
+
+    /** Saves the signed-in user's language. */
+    public function setLocale(): void
+    {
+        $code = (string) Request::input('locale');
+        if (!I18n::valid($code)) {
+            throw new BusinessRuleException(__('Choose a language from the list.'));
+        }
+        DB::update('users', ['locale' => $code], (int) Auth::id());
+        $_SESSION['locale'] = $code;
+        setcookie('pp_locale', $code, ['expires' => time() + 31536000, 'path' => base_path_url() . '/', 'samesite' => 'Lax', 'secure' => Request::isHttps()]);
+        $back = $_SERVER['HTTP_REFERER'] ?? '';
+        $same = $back && parse_url($back, PHP_URL_HOST) === parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST);
+        header('Location: ' . ($same ? $back : url('admin/dashboard')));
+        exit;
     }
 
     public function profile(): void

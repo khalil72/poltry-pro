@@ -2,6 +2,7 @@
 namespace App\Services;
 
 use App\Core\Auth;
+use App\Core\Tenant;
 use App\Core\Database as DB;
 use App\Core\Request;
 use App\Models\Party;
@@ -50,7 +51,7 @@ class ReportService
     }
 
     /** Builds "AND col..." fragments and their params for the common filters. */
-    private static function where(array $f, ?string $dateCol, ?string $farmCol, ?string $batchCol = null): array
+    private static function where(array $f, ?string $dateCol, ?string $farmCol, ?string $batchCol = null, ?string $orgCol = null): array
     {
         $w = '';
         $p = [];
@@ -63,7 +64,7 @@ class ReportService
             $p[] = $f['to'];
         }
         if ($farmCol) {
-            $w .= Auth::farmSql($farmCol);
+            $w .= $orgCol ? Auth::scopeSql($farmCol, $orgCol) : Auth::farmSql($farmCol);
             if ($f['farm']) {
                 $w .= " AND $farmCol=?";
                 $p[] = $f['farm'];
@@ -240,7 +241,7 @@ class ReportService
 
     public static function employees(array $f): array
     {
-        [$w, $p] = self::where($f, null, 'x.farm_id');
+        [$w, $p] = self::where($f, null, 'x.farm_id', null, 'x.organisation_id');
         [$ra, $pa] = self::range($f, 'n.attendance_date');
         [$rs, $ps] = self::range($f, 'y.pay_date');
         $money = can('salaries.view');
@@ -288,7 +289,7 @@ class ReportService
 
     public static function expenses(array $f): array
     {
-        [$w, $p] = self::where($f, 'x.expense_date', 'x.farm_id', 'x.batch_id');
+        [$w, $p] = self::where($f, 'x.expense_date', 'x.farm_id', 'x.batch_id', 'x.organisation_id');
         return [
             'sql' => "SELECT x.expense_date, c.name category, c.expense_type, x.description, a.name farm, b.batch_code, x.amount, x.paid_amount FROM expenses x JOIN expense_categories c ON c.id=x.category_id LEFT JOIN farms a ON a.id=x.farm_id LEFT JOIN batches b ON b.id=x.batch_id WHERE x.status='posted'$w",
             'params' => $p, 'order' => 'expense_date DESC', 'search' => ['category', 'description', 'farm'],
@@ -304,11 +305,12 @@ class ReportService
         if (!$id) {
             // No party chosen: one summary row per party.
             $sql = $isCustomer
-                ? "SELECT c.name party, COALESCE(SUM(x.grand_total),0) debit, COALESCE(SUM(x.paid_amount),0) credit, COALESCE(SUM(x.grand_total-x.paid_amount),0) balance FROM customers c LEFT JOIN sales x ON x.customer_id=c.id AND x.status='confirmed' WHERE c.deleted_at IS NULL GROUP BY c.id"
-                : "SELECT c.name party, COALESCE(SUM(x.total_amount),0) debit, COALESCE(SUM(x.paid_amount),0) credit, COALESCE(SUM(x.total_amount-x.paid_amount),0) balance FROM suppliers c LEFT JOIN purchases x ON x.supplier_id=c.id AND x.status='confirmed' WHERE c.deleted_at IS NULL GROUP BY c.id";
+                ? "SELECT c.name party, COALESCE(SUM(x.grand_total),0) debit, COALESCE(SUM(x.paid_amount),0) credit, COALESCE(SUM(x.grand_total-x.paid_amount),0) balance FROM customers c LEFT JOIN sales x ON x.customer_id=c.id AND x.status='confirmed' WHERE c.deleted_at IS NULL" . Tenant::sql('c.organisation_id') . " GROUP BY c.id"
+                : "SELECT c.name party, COALESCE(SUM(x.total_amount),0) debit, COALESCE(SUM(x.paid_amount),0) credit, COALESCE(SUM(x.total_amount-x.paid_amount),0) balance FROM suppliers c LEFT JOIN purchases x ON x.supplier_id=c.id AND x.status='confirmed' WHERE c.deleted_at IS NULL" . Tenant::sql('c.organisation_id') . " GROUP BY c.id";
             return ['sql' => $sql, 'params' => [], 'order' => 'party', 'search' => ['party'], 'note' => 'All time, one line per ' . $kind . '. Choose a ' . $kind . ' to see the full ledger.',
                 'columns' => [['key' => 'party', 'label' => ucfirst($kind)], ['key' => 'debit', 'label' => $isCustomer ? 'Invoiced' : 'Purchased', 'type' => 'money', 'total' => true], ['key' => 'credit', 'label' => 'Paid', 'type' => 'money', 'total' => true], ['key' => 'balance', 'label' => 'Outstanding', 'type' => 'money', 'total' => true]]];
         }
+        Tenant::assertOwns($isCustomer ? 'customers' : 'suppliers', (int) $id, $kind);
         $l = $isCustomer ? Party::customerLedger($id, $f['from'], $f['to']) : Party::supplierLedger($id, $f['from'], $f['to']);
         return ['rows' => $l['rows'], 'columns' => $columns, 'search' => ['ref', 'kind'],
             'note' => 'Opening balance ' . money($l['opening']) . ', closing balance ' . money($l['closing']) . '.'];

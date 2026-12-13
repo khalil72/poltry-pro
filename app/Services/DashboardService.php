@@ -2,6 +2,7 @@
 namespace App\Services;
 
 use App\Core\Auth;
+use App\Core\Tenant;
 use App\Core\Database as DB;
 
 /** Every number on the dashboard is queried from the ledgers. Nothing is typed in or cached. */
@@ -22,8 +23,8 @@ class DashboardService
             'sheds' => (int) DB::value('SELECT COUNT(*) FROM sheds WHERE deleted_at IS NULL' . self::scope('farm_id', $farm)),
             'birds' => $birds,
             'active_batches' => (int) DB::value("SELECT COUNT(*) FROM batches WHERE status='active' AND deleted_at IS NULL" . self::scope('farm_id', $farm)),
-            'customers' => (int) DB::value('SELECT COUNT(*) FROM customers WHERE deleted_at IS NULL'),
-            'suppliers' => (int) DB::value('SELECT COUNT(*) FROM suppliers WHERE deleted_at IS NULL'),
+            'customers' => (int) DB::value('SELECT COUNT(*) FROM customers WHERE deleted_at IS NULL' . Tenant::sql('organisation_id')),
+            'suppliers' => (int) DB::value('SELECT COUNT(*) FROM suppliers WHERE deleted_at IS NULL' . Tenant::sql('organisation_id')),
             'feed_kg' => (float) DB::value('SELECT COALESCE(SUM(quantity_kg),0) FROM feed_inventory WHERE 1=1' . self::scope('farm_id', $farm)),
             'eggs_today' => (int) DB::value("SELECT COALESCE(SUM(total_eggs),0) FROM egg_production WHERE status='posted' AND record_date=CURDATE()" . self::scope('farm_id', $farm)),
             'eggs_stock' => (int) DB::value('SELECT COALESCE(SUM(quantity),0) FROM egg_inventory WHERE 1=1' . self::scope('farm_id', $farm)),
@@ -77,7 +78,7 @@ class DashboardService
             'current' => array_map('intval', array_column($rows, 'current_q')),
         ];
         if (can('finance.view')) {
-            $fin = fn ($type) => self::byMonth("SELECT {$mon('txn_date')} m, SUM(amount) v FROM financial_transactions WHERE entry_type='$type' AND txn_date BETWEEN ? AND ?" . self::scope('farm_id', $farm) . ' GROUP BY m', $p, $months);
+            $fin = fn ($type) => self::byMonth("SELECT {$mon('txn_date')} m, SUM(amount) v FROM financial_transactions WHERE entry_type='$type' AND txn_date BETWEEN ? AND ?" . Auth::scopeSql('farm_id', 'organisation_id') . ($farm ? ' AND farm_id=' . $farm : '') . ' GROUP BY m', $p, $months);
             $charts['revenue'] = $fin('revenue');
             $charts['opex'] = $fin('opex');
             $charts['cogs'] = $fin('cogs');

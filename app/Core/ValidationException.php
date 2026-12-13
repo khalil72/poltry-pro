@@ -5,6 +5,6 @@ class ValidationException extends \RuntimeException
 {
     public function __construct(public array $errors)
     {
-        parent::__construct('The form has errors.');
+        parent::__construct(__('The form has errors.'));
     }
 }

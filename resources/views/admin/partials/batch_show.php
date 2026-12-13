@@ -2,6 +2,8 @@
 <div class="kv-grid mb-4">
   <?= $kv('Batch ID', e($row['batch_code'])) ?><?= $kv('Farm', e($row['farm_name'])) ?><?= $kv('Type / breed', e(label_of($row['batch_type'])) . ($row['breed'] ? ' · ' . e($row['breed']) : '')) ?><?= $kv('Status', status_badge($row['status'])) ?>
   <?= $kv('Age', e($perf['age_days']) . ' days') ?><?= $kv('Current birds', '<strong>' . e(num($perf['current'])) . '</strong>') ?><?= $kv('Mortality', e(num($perf['dead'])) . ' (' . e($perf['mortality_pct']) . '%)') ?><?= $kv('Feed used', e(num($perf['feed_kg'])) . ' kg') ?>
+  <?php if ($perf['avg_weight_g']): ?><?= $kv(__('Average weight'), e(num($perf['avg_weight_g'])) . ' g <small class="text-body-secondary">' . e(fdate($perf['weighed_on'])) . '</small>') ?><?php endif; ?>
+  <?php if ($perf['fcr'] && $row['batch_type'] === 'broiler'): ?><?= $kv(__('Estimated FCR'), e(num($perf['fcr'], 2))) ?><?php endif; ?>
 </div>
 <div class="row g-4 mb-4">
   <div class="col-lg-5"><div class="card h-100"><div class="card-header">Bird count</div><div class="card-body">

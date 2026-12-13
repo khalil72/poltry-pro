@@ -7,6 +7,7 @@ class Activity
     {
         Database::insert('activity_logs', [
             'user_id' => Auth::id(),
+            'organisation_id' => Tenant::id(),
             'action' => $action,
             'entity_type' => $entity,
             'entity_id' => $id,

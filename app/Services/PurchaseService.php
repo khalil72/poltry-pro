@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Core\Activity;
 use App\Core\Auth;
+use App\Core\Tenant;
 use App\Core\BusinessRuleException;
 use App\Core\Database as DB;
 use App\Core\Validator;
@@ -17,6 +18,7 @@ class PurchaseService
             'supplier_invoice_no' => 'max:60', 'notes' => 'max:500',
         ]);
         Auth::assertFarm((int) $h['farm_id']);
+        Tenant::assertOwns('suppliers', (int) $h['supplier_id'], 'a supplier');
         $items = self::normalizeLines($lines, (int) $h['farm_id']);
         $total = round(array_sum(array_column($items, 'line_total')), 2);
 
@@ -30,7 +32,7 @@ class PurchaseService
                 DB::update('purchases', [...$h, 'total_amount' => $total], $id);
                 DB::query('DELETE FROM purchase_items WHERE purchase_id=?', [$id]);
             } else {
-                $id = DB::insert('purchases', [...$h, 'purchase_no' => 'TMP' . bin2hex(random_bytes(6)), 'total_amount' => $total, 'created_by' => Auth::id()]);
+                $id = DB::insert('purchases', [...$h, 'organisation_id' => Tenant::id(), 'purchase_no' => 'TMP' . bin2hex(random_bytes(6)), 'total_amount' => $total, 'created_by' => Auth::id()]);
                 DB::update('purchases', ['purchase_no' => 'PUR-' . date('Y', strtotime($h['purchase_date'])) . '-' . str_pad((string) $id, 5, '0', STR_PAD_LEFT)], $id);
             }
             foreach ($items as $it) {
@@ -73,20 +75,20 @@ class PurchaseService
                     $it['description'] = "Birds for batch {$b['batch_code']}";
                     break;
                 case 'feed':
-                    $f = DB::one('SELECT id, name, default_unit_id FROM feed_products WHERE id=? AND deleted_at IS NULL', [$ref]);
+                    $f = DB::one('SELECT id, name, default_unit_id FROM feed_products WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$ref, Tenant::id()]);
                     if (!$f) {
                         throw new BusinessRuleException("Line $n: choose a feed product.");
                     }
                     $it['feed_product_id'] = $ref;
                     $it['unit_id'] = (int) ($l['unit_id'] ?? 0) ?: (int) $f['default_unit_id'];
-                    $u = DB::one('SELECT symbol FROM units WHERE id=? AND deleted_at IS NULL', [$it['unit_id']]);
+                    $u = DB::one('SELECT symbol FROM units WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$it['unit_id'], Tenant::id()]);
                     if (!$u) {
                         throw new BusinessRuleException("Line $n: choose a unit.");
                     }
                     $it['description'] = "{$f['name']} ({$u['symbol']})";
                     break;
                 case 'medicine':
-                    $m = DB::one('SELECT id, name FROM medicines WHERE id=? AND deleted_at IS NULL', [$ref]);
+                    $m = DB::one('SELECT id, name FROM medicines WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$ref, Tenant::id()]);
                     if (!$m) {
                         throw new BusinessRuleException("Line $n: choose a medicine.");
                     }
@@ -94,7 +96,7 @@ class PurchaseService
                     $it['description'] = $m['name'];
                     break;
                 case 'product':
-                    $p = DB::one('SELECT id, name FROM products WHERE id=? AND track_stock=1 AND deleted_at IS NULL', [$ref]);
+                    $p = DB::one('SELECT id, name FROM products WHERE id=? AND track_stock=1 AND deleted_at IS NULL AND organisation_id=?', [$ref, Tenant::id()]);
                     if (!$p) {
                         throw new BusinessRuleException("Line $n: choose a product with stock tracking switched on.");
                     }
@@ -160,7 +162,7 @@ class PurchaseService
                         FinanceService::post('capex', (float) $it['line_total'], $date, 'purchase', $id, "$key:fin", [...$opts, 'sub_type' => 'equipment']);
                         break;
                     case 'other':
-                        $cat = DB::value("SELECT id FROM expense_categories WHERE name='Other Expenses'");
+                        $cat = DB::value("SELECT id FROM expense_categories WHERE name='Other Expenses' AND organisation_id=?", [Tenant::id()]);
                         FinanceService::post('opex', (float) $it['line_total'], $date, 'purchase', $id, "$key:fin", [...$opts, 'sub_type' => 'purchase', 'category_id' => $cat ?: null]);
                         break;
                 }

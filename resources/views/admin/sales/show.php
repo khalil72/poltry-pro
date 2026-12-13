@@ -20,7 +20,7 @@
 <?php if ($sale['status'] === 'cancelled'): ?><div class="alert alert-danger">Cancelled on <?= e(fdate($sale['cancelled_at'])) ?><?= $sale['cancel_reason'] ? ': ' . e($sale['cancel_reason']) : '' ?>. Its stock and money effects were reversed.</div><?php endif; ?>
 <div class="row g-4">
   <div class="col-lg-8"><div class="card"><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Item</th><th class="text-end">Qty</th><th class="text-end">Unit price</th><th class="text-end">Total</th></tr></thead><tbody>
-    <?php foreach ($items as $i): ?><tr><td><?= e($i['description']) ?></td><td class="text-end"><?= e(rtrim(rtrim(num($i['quantity'], 3), '0'), '.')) ?></td><td class="text-end"><?= e(money($i['unit_price'], false)) ?></td><td class="text-end"><?= e(money($i['line_total'], false)) ?></td></tr><?php endforeach; ?>
+    <?php foreach ($items as $i): ?><tr><td><?= e($i['description']) ?></td><td class="text-end"><?= e(qty($i['quantity'])) ?></td><td class="text-end"><?= e(money($i['unit_price'], false)) ?></td><td class="text-end"><?= e(money($i['line_total'], false)) ?></td></tr><?php endforeach; ?>
   </tbody></table></div></div></div>
   <div class="col-lg-4"><div class="card"><div class="card-body">
     <dl class="row small mb-3"><dt class="col-5">Customer</dt><dd class="col-7"><a href="<?= e(url('admin/customers/' . $customer['id'])) ?>"><?= e($customer['name']) ?></a></dd><dt class="col-5">Farm</dt><dd class="col-7"><?= e($farm['name']) ?></dd><dt class="col-5">Date</dt><dd class="col-7"><?= e(fdate($sale['sale_date'])) ?></dd></dl>

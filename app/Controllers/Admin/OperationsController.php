@@ -42,7 +42,7 @@ class OperationsController extends AdminController
         $farm = Request::query('farm_id');
         $sql = "SELECT e.id, e.name, e.employee_code, e.designation, f.name farm_name, a.status att_status, a.notes att_notes
                 FROM employees e LEFT JOIN farms f ON f.id=e.farm_id LEFT JOIN attendance a ON a.employee_id=e.id AND a.attendance_date=?
-                WHERE e.deleted_at IS NULL AND e.status IN ('active','on_leave')" . Auth::farmSql('e.farm_id');
+                WHERE e.deleted_at IS NULL AND e.status IN ('active','on_leave')" . Auth::scopeSql('e.farm_id', 'e.organisation_id');
         $params = [$date];
         if ($farm) {
             $sql .= ' AND e.farm_id=?';
@@ -61,7 +61,7 @@ class OperationsController extends AdminController
             throw new BusinessRuleException('Choose a valid date that is not in the future.');
         }
         $statuses = ['present', 'absent', 'leave', 'half_day'];
-        $allowed = array_column(DB::all('SELECT id FROM employees WHERE deleted_at IS NULL' . Auth::farmSql('farm_id')), 'id');
+        $allowed = array_column(DB::all('SELECT id FROM employees WHERE deleted_at IS NULL' . Auth::scopeSql('farm_id', 'organisation_id')), 'id');
         DB::transaction(function () use ($date, $statuses, $allowed) {
             foreach ((array) ($_POST['status'] ?? []) as $emp => $status) {
                 if (!in_array($status, $statuses, true) || !in_array((int) $emp, array_map('intval', $allowed), true)) {

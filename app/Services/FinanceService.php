@@ -2,6 +2,7 @@
 namespace App\Services;
 
 use App\Core\Auth;
+use App\Core\Tenant;
 use App\Core\BusinessRuleException;
 use App\Core\Database as DB;
 
@@ -20,7 +21,7 @@ class FinanceService
             return;
         }
         DB::insert('financial_transactions', [
-            'txn_date' => $date, 'entry_type' => $entryType, 'sub_type' => $o['sub_type'] ?? null, 'amount' => $amount,
+            'organisation_id' => Tenant::id(), 'txn_date' => $date, 'entry_type' => $entryType, 'sub_type' => $o['sub_type'] ?? null, 'amount' => $amount,
             'account_id' => $o['account_id'] ?? null, 'farm_id' => $o['farm_id'] ?? null, 'batch_id' => $o['batch_id'] ?? null,
             'expense_category_id' => $o['category_id'] ?? null, 'reference_type' => $refType, 'reference_id' => $refId,
             'source_key' => $key, 'description' => isset($o['description']) ? mb_substr($o['description'], 0, 255) : null, 'created_by' => Auth::id(),
@@ -38,7 +39,7 @@ class FinanceService
         );
         foreach ($rows as $r) {
             DB::insert('financial_transactions', [
-                'txn_date' => $r['txn_date'], 'entry_type' => $r['entry_type'], 'sub_type' => $r['sub_type'], 'amount' => -(float) $r['amount'],
+                'organisation_id' => $r['organisation_id'], 'txn_date' => $r['txn_date'], 'entry_type' => $r['entry_type'], 'sub_type' => $r['sub_type'], 'amount' => -(float) $r['amount'],
                 'account_id' => $r['account_id'], 'farm_id' => $r['farm_id'], 'batch_id' => $r['batch_id'], 'expense_category_id' => $r['expense_category_id'],
                 'reference_type' => $refType, 'reference_id' => $refId, 'source_key' => "rev:{$r['id']}", 'reversal_of' => $r['id'],
                 'description' => 'Reversal: ' . mb_substr((string) $r['description'], 0, 240), 'created_by' => Auth::id(),
@@ -59,9 +60,11 @@ class FinanceService
         if ((int) $d['from_account_id'] === (int) $d['to_account_id']) {
             throw new BusinessRuleException('Choose two different accounts.');
         }
+        Tenant::assertOwns('accounts', (int) $d['from_account_id'], 'an account');
+        Tenant::assertOwns('accounts', (int) $d['to_account_id'], 'an account');
         return DB::transaction(function () use ($d) {
             $id = DB::insert('account_transfers', [
-                'from_account_id' => $d['from_account_id'], 'to_account_id' => $d['to_account_id'], 'transfer_date' => $d['transfer_date'],
+                'organisation_id' => Tenant::id(), 'from_account_id' => $d['from_account_id'], 'to_account_id' => $d['to_account_id'], 'transfer_date' => $d['transfer_date'],
                 'amount' => $d['amount'], 'notes' => $d['notes'] ?? null, 'created_by' => Auth::id(),
             ]);
             self::post('transfer_out', (float) $d['amount'], $d['transfer_date'], 'account_transfer', $id, "account_transfer:$id:out", ['account_id' => $d['from_account_id'], 'description' => 'Transfer out']);
@@ -73,7 +76,7 @@ class FinanceService
     public static function cancelTransfer(int $id): void
     {
         DB::transaction(function () use ($id) {
-            $t = DB::one('SELECT * FROM account_transfers WHERE id=? FOR UPDATE', [$id]);
+            $t = DB::one('SELECT * FROM account_transfers WHERE id=? AND organisation_id=? FOR UPDATE', [$id, Tenant::id()]);
             if (!$t || $t['status'] !== 'posted') {
                 throw new BusinessRuleException('This transfer is already cancelled.');
             }
@@ -99,7 +102,7 @@ class FinanceService
             $where .= ' AND f.farm_id=?';
             $p[] = $farmId;
         }
-        $where .= Auth::farmSql('f.farm_id');
+        $where .= Auth::scopeSql('f.farm_id', 'f.organisation_id');
 
         $totals = array_column(DB::all("SELECT f.entry_type, SUM(f.amount) amt FROM financial_transactions f $where GROUP BY f.entry_type", $p), 'amt', 'entry_type');
         $cogs = DB::all("SELECT f.sub_type, SUM(f.amount) amt FROM financial_transactions f $where AND f.entry_type='cogs' GROUP BY f.sub_type HAVING amt<>0 ORDER BY amt DESC", $p);
@@ -136,6 +139,6 @@ class FinanceService
 
     public static function unpaidExpenses(): float
     {
-        return (float) DB::value("SELECT COALESCE(SUM(amount-paid_amount),0) FROM expenses WHERE status='posted'" . Auth::farmSql('farm_id'));
+        return (float) DB::value("SELECT COALESCE(SUM(amount-paid_amount),0) FROM expenses WHERE status='posted'" . Auth::scopeSql('farm_id', 'organisation_id'));
     }
 }

@@ -30,7 +30,8 @@ class PasswordResetService
         $minutes = (int) config('app.password_reset_minutes');
         $expires = date('Y-m-d H:i:s', time() + $minutes * 60);
         $row = ['email' => $email, 'ip_address' => $ip, 'requested_at' => $now, 'expires_at' => $expires];
-        $user = DB::one("SELECT id, name FROM users WHERE email=? AND status='active' AND deleted_at IS NULL", [$email]);
+        // Demo-organisation logins have no real mailbox and are opened only through the website's demo button.
+        $user = DB::one("SELECT u.id, u.name FROM users u LEFT JOIN organisations o ON o.id=u.organisation_id WHERE u.email=? AND u.status='active' AND u.deleted_at IS NULL AND COALESCE(o.is_demo,0)=0", [$email]);
         if (!$user) {
             DB::insert('password_resets', $row);
             return null;

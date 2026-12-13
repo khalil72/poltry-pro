@@ -54,6 +54,10 @@ class Router
                     }
                     redirect('admin/login');
                 }
+                // The demo organisation can look at everything it is allowed to see but change nothing.
+                if ($method !== 'GET' && Auth::isDemo() && !in_array($path, ['/admin/logout', '/admin/locale'], true)) {
+                    throw new ForbiddenException(__('This is a read-only demo. Changes are switched off.'));
+                }
                 if ($r['perm'] !== 'auth') {
                     Auth::authorize($r['perm']);
                 }

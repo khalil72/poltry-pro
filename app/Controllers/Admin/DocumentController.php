@@ -2,6 +2,7 @@
 namespace App\Controllers\Admin;
 
 use App\Core\Auth;
+use App\Core\Tenant;
 use App\Core\BusinessRuleException;
 use App\Core\Database as DB;
 use App\Core\NotFoundException;
@@ -229,7 +230,7 @@ class DocumentController extends AdminController
 
     public function receipt(string $id): void
     {
-        $x = DB::one('SELECT receipt, farm_id FROM expenses WHERE id=?', [(int) $id]);
+        $x = DB::one('SELECT receipt, farm_id FROM expenses WHERE id=? AND organisation_id=?', [(int) $id, Tenant::id()]);
         if (!$x || !$x['receipt']) {
             throw new NotFoundException();
         }

@@ -1,128 +1,109 @@
 <?php
 use App\Core\View;
 
-$show = fn ($k) => setting("show_$k", '1') === '1';
-$hero = setting('hero_image', 'images/site/hero-shed.jpg');
-$stats = [['stat_birds', 'Birds in our care'], ['stat_farms', 'Farms'], ['stat_customers', 'Customers served'], ['stat_years', 'Years of experience']];
-$about = setting('about_image', 'images/site/hen-closeup.jpg');
+$features = [
+    ['bi-collection', __('Flocks and batches'), __('Place batches in sheds, follow their age, and see live bird counts that update with every entry.')],
+    ['bi-basket', __('Feed'), __('Record purchases in bags or kilograms, daily use per flock, and wastage. Low stock is flagged before you run out.')],
+    ['bi-egg', __('Eggs'), __('Daily collections split into good, damaged and broken eggs, with stock that rises with collections and falls with sales.')],
+    ['bi-speedometer', __('Weights'), __('Sample weighings with average, range and uniformity, plus an estimated feed conversion ratio for broilers.')],
+    ['bi-shield-plus', __('Health and vaccination'), __('A vaccination programme that schedules each batch automatically, treatment records and medicine expiry alerts.')],
+    ['bi-receipt', __('Sales and purchases'), __('Invoices and purchase orders that move stock and money together, with printable PDF documents.')],
+    ['bi-graph-up-arrow', __('Profit and loss'), __('Profit worked out from what you actually bought, used and sold, by farm and by batch.')],
+    ['bi-people', __('Roles and permissions'), __('Owners, managers, supervisors, veterinarians, accountants and staff each see only what they need.')],
+];
+$areas = [
+    ['farm', __('Farm management'), __('Every farm, shed and batch in one place.'), [__('Multiple farms, each with its own sheds and capacity limits'), __('Batches tracked from placement to sale, with age in days'), __('Bird transfers between sheds, with capacity checked first'), __('A full history behind every bird count')], 'batch.jpg', __('Batch page showing bird count, mortality, feed used and batch profit')],
+    ['production', __('Production management'), __('Eggs and growth, recorded where the work happens.'), [__('Daily egg collection by flock: good, damaged and broken'), __('Egg stock that updates with every collection and sale'), __('Sample weighings with uniformity and estimated FCR'), __('Mortality by cause, with alerts when it climbs')], 'eggs.jpg', __('Egg production records listed by date, farm, shed and batch')],
+    ['feed', __('Feed management'), __('Know what each flock eats and what it costs.'), [__('Feed bought in bags, tonnes or kilograms and stored in kilograms'), __('Daily consumption and wastage per flock'), __('Average cost per kilogram, updated with each delivery'), __('Low-stock alerts per farm and product')], 'feed.jpg', __('Feed stock by farm and product, with cost per kilogram and low-stock alerts')],
+    ['health', __('Health and vaccination management'), __('Stay ahead of vaccinations and treatments.'), [__('A vaccination programme applied to each new batch'), __('Reminders for doses due and overdue'), __('Treatment history with the veterinarian\'s name'), __('Medicine stock by lot, used in order of expiry')], 'vaccinations.jpg', __('Vaccination schedule with due dates and status for each batch')],
+    ['analytics', __('Farm analytics'), __('Numbers you can trust, because they come from your records.'), [__('A dashboard of birds, eggs, feed, sales and profit'), __('15 reports, from mortality to profit and loss'), __('Filters by date, farm, batch, customer and supplier'), __('Downloads as PDF or Excel, or print')], 'dashboard.jpg', __('Farm dashboard with revenue, expenses, egg production and mortality charts')],
+];
+$benefits = [
+    ['bi-eye', __('See problems early'), __('Mortality alerts, overdue vaccinations and low feed show up on the dashboard instead of being found too late.')],
+    ['bi-calculator', __('Know your real costs'), __('Feed, medicine and bird costs are charged when they are used, so each batch shows what it really earned.')],
+    ['bi-journal-check', __('One record instead of many'), __('A single entry updates stock, costs and reports, replacing scattered notebooks and spreadsheets.')],
+    ['bi-shield-lock', __('Control who sees what'), __('Staff see only their farms and tasks. Money stays with the people who manage it.')],
+];
 ?>
-<section class="hero" style="background-image:url('<?= e(asset($hero)) ?>')">
-  <div class="hero-shade" aria-hidden="true"></div>
-  <div class="container-xl hero-inner">
-    <h1 class="hero-title"><?= e(setting('hero_title')) ?></h1>
-    <p class="hero-text"><?= e(setting('hero_text')) ?></p>
-    <div class="hero-cta">
-      <a class="btn btn-yolk btn-lg" href="<?= e(url('products')) ?>"><?= e(setting('hero_cta_primary', 'Explore Our Products')) ?></a>
-      <a class="btn btn-ghost btn-lg" href="<?= e(url('contact')) ?>"><?= e(setting('hero_cta_secondary', 'Contact Our Team')) ?></a>
-    </div>
-  </div>
-  <?php if ($show('stats')): ?>
-  <div class="hero-stats"><div class="container-xl"><dl class="stats-row">
-    <?php foreach ($stats as [$key, $label]): ?>
-      <div class="stat-item"><dt><?= e($label) ?></dt><dd data-count="<?= e((int) setting($key, '0')) ?>"><?= e(num(setting($key, '0'))) ?></dd></div>
-    <?php endforeach; ?>
-  </dl></div></div>
-  <?php endif; ?>
-</section>
-
-<?php if ($show('about')): ?>
-<section class="sec about-sec">
-  <div class="container-xl"><div class="row g-5 align-items-center">
-    <div class="col-lg-5"><div class="egg-frame" data-reveal><img src="<?= e(asset($about)) ?>" alt="A hen on our farm" loading="lazy"></div></div>
-    <div class="col-lg-7" data-reveal>
-      <h2 class="sec-title"><?= e(setting('about_title')) ?></h2>
-      <p class="lead-text"><?= e(setting('about_intro')) ?></p>
-      <div class="row g-4 mt-1">
-        <div class="col-md-6"><h3 class="mini-h">Our mission</h3><p><?= e(setting('about_mission')) ?></p></div>
-        <div class="col-md-6"><h3 class="mini-h">Our vision</h3><p><?= e(setting('about_vision')) ?></p></div>
+<section class="hero">
+  <div class="container-xl">
+    <div class="hero-copy">
+      <p class="eyebrow"><?= e(__('Poultry farm management software')) ?></p>
+      <h1><?= e(__('Manage Your Poultry Farm Smarter with One Powerful Platform.')) ?></h1>
+      <p class="hero-sub"><?= e(__('Monitor flock performance, manage feed consumption, track production, control expenses, and make smarter farm management decisions with one powerful platform.')) ?></p>
+      <div class="hero-cta">
+        <a class="btn btn-brand btn-lg" href="<?= e(demo_url()) ?>"><?= e(__('Request a Demo')) ?></a>
+        <?php if (App\Controllers\Site\SiteController::demoAvailable()): ?><?= App\Core\View::capture('website/partials/demo_button', ['btn' => 'btn-outline btn-lg']) ?><?php else: ?><a class="btn btn-outline btn-lg" href="<?= e(lurl('features')) ?>"><?= e(__('Explore Features')) ?></a><?php endif; ?>
+        <a class="link-arrow" href="<?= e(demo_url('?intent=start')) ?>"><?= e(__('Get Started')) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
       </div>
-      <a class="btn btn-pine mt-2" href="<?= e(url('about')) ?>">Read more</a>
+      <ul class="hero-points">
+        <li><i class="bi bi-check2" aria-hidden="true"></i><?= e(__('Broiler, layer and multi-farm operations')) ?></li>
+        <li><i class="bi bi-check2" aria-hidden="true"></i><?= e(__('7 languages, including Arabic and Urdu')) ?></li>
+        <li><i class="bi bi-check2" aria-hidden="true"></i><?= e(__('GBP, SAR, AED, PKR and USD accounting')) ?></li>
+      </ul>
     </div>
-  </div></div>
-</section>
-<?php endif; ?>
-
-<?php if ($show('products') && $products): ?>
-<section class="sec sec-tint">
-  <div class="container-xl">
-    <div class="sec-head"><h2 class="sec-title">Our products</h2><a class="link-more" href="<?= e(url('products')) ?>">All products <i class="bi bi-arrow-right"></i></a></div>
-    <div class="product-grid">
-      <?php foreach ($products as $p): ?><?= View::capture('website/partials/product_card', ['p' => $p]) ?><?php endforeach; ?>
+    <div class="hero-visual">
+      <?= View::capture('website/partials/screen', ['file' => 'dashboard.jpg', 'alt' => __('PoultryPro dashboard with farm figures and charts'), 'eager' => true, 'class' => 'screen-hero']) ?>
+      <figure class="phone" aria-hidden="true"><img src="<?= e(asset('images/screens/mobile.jpg')) ?>" alt="" width="390" height="780" loading="lazy"></figure>
     </div>
   </div>
 </section>
-<?php endif; ?>
 
-<?php if ($show('services') && $services): ?>
-<section class="sec">
+<section class="sec overview">
   <div class="container-xl">
-    <div class="sec-head"><h2 class="sec-title">What we do</h2><a class="link-more" href="<?= e(url('services')) ?>">Our services <i class="bi bi-arrow-right"></i></a></div>
-    <div class="service-list">
-      <?php foreach ($services as $s): ?>
-        <div class="service-row" data-reveal><i class="bi <?= e($s['icon'] ?: 'bi-check2') ?>" aria-hidden="true"></i><h3><?= e($s['title']) ?></h3><p><?= e($s['summary']) ?></p></div>
+    <div class="overview-grid">
+      <div><h2 class="sec-title"><?= e(__('One system, from placement to profit')) ?></h2></div>
+      <p class="lead-text"><?= e(__('PoultryPro connects the daily work on your farm with the business behind it. When staff record feed, eggs, weights or mortality, stock levels, batch costs and reports update straight away, so managers and owners always look at the same numbers.')) ?></p>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-tint" id="features">
+  <div class="container-xl">
+    <div class="sec-head"><p class="eyebrow"><?= e(__('Feature highlights')) ?></p><h2 class="sec-title"><?= e(__('Everything a poultry farm records, in one place')) ?></h2></div>
+    <div class="feature-grid">
+      <?php foreach ($features as [$icon, $t, $d]): ?>
+        <div class="feature"><span class="feature-icon"><i class="bi <?= e($icon) ?>" aria-hidden="true"></i></span><h3><?= e($t) ?></h3><p><?= e($d) ?></p></div>
+      <?php endforeach; ?>
+    </div>
+    <p class="text-center mt-4"><a class="link-arrow" href="<?= e(lurl('features')) ?>"><?= e(__('See every feature')) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i></a></p>
+  </div>
+</section>
+
+<?php foreach ($areas as $i => [$id, $t, $sub, $points, $img, $alt]): ?>
+<section class="sec area <?= $i % 2 ? 'area-flip' : '' ?>" id="<?= e($id) ?>">
+  <div class="container-xl area-grid">
+    <div class="area-copy">
+      <h2 class="sec-title"><?= e($t) ?></h2>
+      <p class="lead-text"><?= e($sub) ?></p>
+      <ul class="check-list"><?php foreach ($points as $p): ?><li><?= e($p) ?></li><?php endforeach; ?></ul>
+    </div>
+    <div class="area-visual"><?= View::capture('website/partials/screen', ['file' => $img, 'alt' => $alt]) ?></div>
+  </div>
+</section>
+<?php endforeach; ?>
+
+<section class="sec sec-pine">
+  <div class="container-xl">
+    <div class="sec-head"><p class="eyebrow eyebrow-light"><?= e(__('Benefits')) ?></p><h2 class="sec-title"><?= e(__('What changes when the farm runs on one system')) ?></h2></div>
+    <div class="benefit-grid">
+      <?php foreach ($benefits as [$icon, $t, $d]): ?>
+        <div class="benefit"><i class="bi <?= e($icon) ?>" aria-hidden="true"></i><h3><?= e($t) ?></h3><p><?= e($d) ?></p></div>
       <?php endforeach; ?>
     </div>
   </div>
 </section>
-<?php endif; ?>
 
-<?php if ($show('facilities') && $facilities): ?>
-<section class="sec sec-pine">
-  <div class="container-xl">
-    <div class="row g-5">
-      <div class="col-lg-4"><h2 class="sec-title">Inside our farms</h2><p class="lead-text">The systems that keep every shed clean, comfortable and safe for the birds.</p><a class="btn btn-ghost mt-2" href="<?= e(url('facilities')) ?>">See the facilities</a></div>
-      <div class="col-lg-8"><ul class="facility-grid">
-        <?php foreach ($facilities as $f): ?><li><i class="bi <?= e($f['icon'] ?: 'bi-check2') ?>" aria-hidden="true"></i><div><h3><?= e($f['title']) ?></h3><p><?= e($f['summary']) ?></p></div></li><?php endforeach; ?>
-      </ul></div>
-    </div>
-  </div>
-</section>
-<?php endif; ?>
-
-<?php if ($show('why') && $why): ?>
-<section class="sec">
-  <div class="container-xl"><div class="row g-5 align-items-center">
-    <div class="col-lg-7">
-      <h2 class="sec-title">Why customers choose us</h2>
-      <div class="why-grid">
-        <?php foreach ($why as $w): ?><div class="why-item" data-reveal><h3><?= e($w['title']) ?></h3><p><?= e($w['summary']) ?></p></div><?php endforeach; ?>
-      </div>
-    </div>
-    <div class="col-lg-5 d-none d-lg-block"><div class="egg-frame egg-frame-alt" data-reveal><img src="<?= e(asset('images/site/eggs-nest.jpg')) ?>" alt="Fresh eggs in a straw nest" loading="lazy"></div></div>
-  </div></div>
-</section>
-<?php endif; ?>
-
-<?php if ($show('process') && $process): ?>
-<section class="sec sec-tint">
-  <div class="container-xl">
-    <h2 class="sec-title text-center mb-5">From chick to your delivery</h2>
-    <?= View::capture('website/partials/process', ['process' => $process]) ?>
-  </div>
-</section>
-<?php endif; ?>
-
-<?php if ($show('gallery') && $gallery): ?>
+<?php if ($testimonials): ?>
 <section class="sec">
   <div class="container-xl">
-    <div class="sec-head"><h2 class="sec-title">Life on the farm</h2><a class="link-more" href="<?= e(url('gallery')) ?>">Full gallery <i class="bi bi-arrow-right"></i></a></div>
-    <div class="mosaic">
-      <?php foreach (array_slice($gallery, 0, 5) as $g): ?><figure><img src="<?= e(asset($g['image'])) ?>" alt="<?= e($g['title']) ?>" loading="lazy"><figcaption><?= e($g['title']) ?></figcaption></figure><?php endforeach; ?>
-    </div>
-  </div>
-</section>
-<?php endif; ?>
-
-<?php if ($show('testimonials') && $testimonials): ?>
-<section class="sec sec-tint">
-  <div class="container-xl">
-    <h2 class="sec-title mb-4">What customers say</h2>
+    <div class="sec-head"><h2 class="sec-title"><?= e(__('What customers say')) ?></h2></div>
     <div class="row g-4">
       <?php foreach ($testimonials as $t): ?>
-        <div class="col-md-4"><figure class="quote-card">
-          <div class="stars" role="img" aria-label="<?= (int) $t['rating'] ?> out of 5 stars"><?php for ($i = 1; $i <= 5; $i++): ?><i class="bi bi-star<?= $i <= $t['rating'] ? '-fill' : '' ?>"></i><?php endfor; ?></div>
+        <div class="col-md-4"><figure class="quote">
+          <div class="stars" role="img" aria-label="<?= e(__(':n out of 5 stars', ['n' => (int) $t['rating']])) ?>"><?php for ($s = 1; $s <= 5; $s++): ?><i class="bi bi-star<?= $s <= $t['rating'] ? '-fill' : '' ?>"></i><?php endfor; ?></div>
           <blockquote><?= e($t['feedback']) ?></blockquote>
-          <figcaption><?php if ($t['image']): ?><img src="<?= e(asset($t['image'])) ?>" alt="" loading="lazy"><?php endif; ?><span><strong><?= e($t['customer_name']) ?></strong><br><?= e($t['customer_title']) ?></span></figcaption>
+          <figcaption><strong><?= e($t['customer_name']) ?></strong><?= $t['customer_title'] ? '<br>' . e($t['customer_title']) : '' ?></figcaption>
         </figure></div>
       <?php endforeach; ?>
     </div>
@@ -130,28 +111,21 @@ $about = setting('about_image', 'images/site/hen-closeup.jpg');
 </section>
 <?php endif; ?>
 
-<?php if ($show('blog') && $posts): ?>
+<section class="sec sec-tint">
+  <div class="container-xl faq-wrap">
+    <div><p class="eyebrow"><?= e(__('Questions')) ?></p><h2 class="sec-title"><?= e(__('Frequently asked questions')) ?></h2><a class="link-arrow" href="<?= e(lurl('faq')) ?>"><?= e(__('All questions')) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+    <?= View::capture('website/partials/faq_list', ['faqs' => $faqs, 'openFirst' => true]) ?>
+  </div>
+</section>
+
+<?php if ($posts): ?>
 <section class="sec">
   <div class="container-xl">
-    <div class="sec-head"><h2 class="sec-title">From the farm journal</h2><a class="link-more" href="<?= e(url('blog')) ?>">All articles <i class="bi bi-arrow-right"></i></a></div>
-    <div class="row g-4"><?php foreach ($posts as $post): ?><div class="col-md-4"><?= View::capture('website/partials/post_card', ['post' => $post]) ?></div><?php endforeach; ?></div>
+    <div class="sec-head sec-head-row"><div><p class="eyebrow"><?= e(__('From the blog')) ?></p><h2 class="sec-title"><?= e(__('Poultry farming guides')) ?></h2></div><a class="link-arrow" href="<?= e(url('blog')) ?>"><?= e(__('All guides')) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+    <?php if (locale() !== 'en-GB' && locale() !== 'en-US'): ?><p class="note-lang"><?= e(__('Our guides are currently published in English.')) ?></p><?php endif; ?>
+    <div class="post-grid"><?php foreach ($posts as $post): ?><?= View::capture('website/partials/post_card', ['post' => $post]) ?><?php endforeach; ?></div>
   </div>
 </section>
 <?php endif; ?>
 
-<?php if ($show('contact')): ?>
-<section class="sec sec-pine" id="contact">
-  <div class="container-xl"><div class="row g-5">
-    <div class="col-lg-5">
-      <h2 class="sec-title">Talk to our team</h2>
-      <p class="lead-text">Tell us what you need and how much. We will reply with availability and pricing.</p>
-      <ul class="contact-lines">
-        <?php if ($a = setting('contact_phone')): ?><li><i class="bi bi-telephone"></i><a href="tel:<?= e(preg_replace('/[^0-9+]/', '', $a)) ?>"><?= e($a) ?></a></li><?php endif; ?>
-        <?php if ($a = setting('contact_email')): ?><li><i class="bi bi-envelope"></i><a href="mailto:<?= e($a) ?>"><?= e($a) ?></a></li><?php endif; ?>
-        <?php if ($a = setting('contact_address')): ?><li><i class="bi bi-geo-alt"></i><span><?= e($a) ?></span></li><?php endif; ?>
-      </ul>
-    </div>
-    <div class="col-lg-7"><div class="form-panel"><?= View::capture('website/partials/contact_form', []) ?></div></div>
-  </div></div>
-</section>
-<?php endif; ?>
+<?= View::capture('website/partials/cta') ?>

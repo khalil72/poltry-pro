@@ -6,6 +6,7 @@
   .doc-head{width:100%;border-bottom:3px solid #12382b;padding-bottom:10px;margin-bottom:16px}
   .doc-head td{vertical-align:top}
   .company{font-size:18px;font-weight:bold;color:#12382b}
+  .doc-mark{height:46px;float:left;margin:0 10px 0 0}
   .muted{color:#5d6a64}
   .doc-title{font-size:18px;font-weight:bold;text-align:right;color:#12382b}
   table.items{width:100%;border-collapse:collapse;margin-top:14px}

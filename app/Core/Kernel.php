@@ -15,7 +15,18 @@ class Kernel
             $router = new Router();
             require BASE_PATH . '/routes/web.php';
             require BASE_PATH . '/routes/admin.php';
-            $router->dispatch(Request::method(), Request::path());
+            [$code, $path] = I18n::split(Request::path());
+            if (str_starts_with($path, '/admin')) {
+                if ($code) {
+                    throw new NotFoundException();
+                }
+                $pick = $_SESSION['locale'] ?? ($_COOKIE['pp_locale'] ?? null);
+                I18n::set(I18n::valid($pick) ? $pick : I18n::default());
+            } else {
+                I18n::set($code ?? I18n::default());
+            }
+            I18n::setRoutePath($path);
+            $router->dispatch(Request::method(), $path);
         } catch (ValidationException $e) {
             self::backWithInput($e->errors, reset($e->errors) ?: $e->getMessage());
         } catch (BusinessRuleException $e) {
@@ -23,12 +34,12 @@ class Kernel
         } catch (ForbiddenException $e) {
             self::error(403, $e->getMessage());
         } catch (NotFoundException $e) {
-            self::error(404, 'That page does not exist.');
+            self::error(404, __('That page does not exist.'));
         } catch (\Throwable $e) {
             error_log(sprintf("[%s] %s in %s:%d\n%s", date('c'), $e->getMessage(), $e->getFile(), $e->getLine(), $e->getTraceAsString()));
             self::error(500, config('app.debug')
                 ? $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')'
-                : 'Something went wrong on our side. The error has been logged.');
+                : __('Something went wrong on our side. The error has been logged.'));
         }
     }
 

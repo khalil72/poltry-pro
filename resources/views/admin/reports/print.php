@@ -3,7 +3,7 @@
 <style>table.items td,table.items th{font-size:9px;padding:4px 5px} tfoot td{font-weight:bold;border-top:2px solid #12382b}</style></head>
 <body><div class="doc" style="max-width:none">
 <?php if (!empty($print)): ?><div class="no-print"><button onclick="window.print()">Print</button></div><?php endif; ?>
-<table class="doc-head"><tr><td><div class="company"><?= e(setting('company_name', config('app.name'))) ?></div></td><td><div class="doc-title"><?= e($def['title']) ?></div><div class="r muted"><?= e($subtitle) ?></div></td></tr></table>
+<table class="doc-head"><tr><td><?= brand_print_mark() ?><div class="company"><?= e(setting('company_name', config('app.name'))) ?></div></td><td><div class="doc-title"><?= e($def['title']) ?></div><div class="r muted"><?= e($subtitle) ?></div></td></tr></table>
 <?php if ($result['note']): ?><p class="muted"><?= e($result['note']) ?></p><?php endif; ?>
 <table class="items"><thead><tr><?php foreach ($result['columns'] as $c): ?><th class="<?= is_numeric_column($c) ? 'r' : '' ?>"><?= e($c['label']) ?></th><?php endforeach; ?></tr></thead>
 <tbody><?php foreach ($result['rows'] as $r): ?><tr <?= !empty($r['bold']) ? 'style="font-weight:bold"' : '' ?>><?php foreach ($result['columns'] as $c):

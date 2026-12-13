@@ -23,10 +23,10 @@ function render_cell(array $c, array $row): string
         'decimal' => $v === null ? '—' : e(num($v, 2)),
         'signed' => '<span class="' . ((float) $v < 0 ? 'text-danger' : 'text-success') . '">' . ((float) $v > 0 ? '+' : '') . e(num($v, $c['decimals'] ?? 0)) . '</span>',
         'date' => e(fdate($v)),
-        'datetime' => $v ? e(date('d M Y H:i', strtotime($v))) : '—',
+        'datetime' => $v ? e(fdate($v) . ' ' . date('H:i', strtotime($v))) : '—',
         'badge' => status_badge($v),
         'label' => e(label_of($v)),
-        'bool' => $v ? '<i class="bi bi-check-circle-fill text-success" title="Yes"></i><span class="visually-hidden">Yes</span>' : '<i class="bi bi-dash-circle text-body-tertiary" title="No"></i><span class="visually-hidden">No</span>',
+        'bool' => $v ? '<i class="bi bi-check-circle-fill text-success" title="' . e(__('Yes')) . '"></i><span class="visually-hidden">' . e(__('Yes')) . '</span>' : '<i class="bi bi-dash-circle text-body-tertiary" title="' . e(__('No')) . '"></i><span class="visually-hidden">' . e(__('No')) . '</span>',
         'image' => $v ? '<img class="tbl-thumb" src="' . e(asset($v)) . '" alt="" loading="lazy">' : '<span class="tbl-thumb tbl-thumb-empty"><i class="bi bi-image"></i></span>',
         'progress' => '<div class="d-flex align-items-center gap-2"><div class="progress flex-grow-1" style="height:6px;min-width:48px"><div class="progress-bar ' . ((int) $v >= 95 ? 'bg-danger' : '') . '" style="width:' . min(100, (int) $v) . '%"></div></div><small>' . (int) $v . '%</small></div>',
         'alert' => $v ? '<span class="badge text-bg-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>' . e($v) . '</span>' : '',
@@ -57,4 +57,42 @@ function nav_allowed(string $perm): bool
         return false;
     }
     return can($perm);
+}
+
+/**
+ * The brand mark as an <img>. An uploaded logo (Website content > Brand) replaces the built-in one.
+ * $reverse picks the version drawn for dark backgrounds.
+ */
+function brand_mark(bool $reverse = false, string $class = 'brand-mark'): string
+{
+    $custom = setting('logo');
+    $src = $custom ? asset($custom) : asset('images/brand/' . ($reverse ? 'mark-reverse.svg' : 'mark.svg'));
+    // The size attributes keep it small even before the stylesheet has loaded.
+    return '<img class="' . e($class) . '" src="' . e($src) . '" width="32" height="40" alt="" aria-hidden="true">';
+}
+
+/** Browser and phone icons. An uploaded favicon replaces the built-in set. */
+function favicon_links(): string
+{
+    if ($custom = setting('favicon')) {
+        return '<link rel="icon" href="' . e(asset($custom)) . '">';
+    }
+    return '<link rel="icon" href="' . e(asset('images/brand/mark.svg')) . '" type="image/svg+xml">'
+        . '<link rel="icon" href="' . e(asset('images/brand/favicon-32.png')) . '" sizes="32x32" type="image/png">'
+        . '<link rel="apple-touch-icon" href="' . e(asset('images/brand/apple-touch-icon.png')) . '">';
+}
+
+/** The logo embedded in printed and PDF documents, so it works without a web request. */
+function brand_print_mark(): string
+{
+    $custom = setting('logo');
+    $file = BASE_PATH . '/public/assets/' . ($custom ?: 'images/brand/mark.png');
+    if (!is_file($file) || str_contains((string) $custom, '..')) {
+        return '';
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file);
+    if (!in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+        return '';
+    }
+    return '<img class="doc-mark" src="data:' . $mime . ';base64,' . base64_encode(file_get_contents($file)) . '" alt="">';
 }

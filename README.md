@@ -163,6 +163,22 @@ On XAMPP, use `C:\xampp\php\php.exe` in place of `php`.
 
 `composer.json` declares `ext-zip` as a platform package because PhpSpreadsheet asks for it but the Excel writer used here does not need it. If `ext-zip` is off, run Composer with `php -d extension=zip composer.phar install`.
 
+## Logo
+
+The logo files are in `public/assets/images/brand`. The mark is a yolk sun rising over farm fields, inside an egg.
+
+| File | Use |
+|---|---|
+| `logo.svg`, `logo.png` | Full logo on white or light backgrounds |
+| `logo-reverse.svg`, `logo-reverse.png` | Full logo on dark green or dark photos |
+| `mark.svg`, `mark.png` | The symbol alone, for small spaces and documents |
+| `mark-reverse.svg` | The symbol on dark backgrounds |
+| `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | Browser tab and phone home-screen icons |
+
+The SVG files are best for print and signs because they scale to any size. The lettering is drawn as shapes, so no font needs to be installed.
+
+Uploading a logo or browser icon under **Website content > Brand** replaces these on the website, admin panel and printed documents.
+
 ## Photo credits
 
 Photos in `public/assets/images/site` come from [Pexels](https://www.pexels.com) and are used under the [Pexels License](https://www.pexels.com/license/). Pexels photo numbers:

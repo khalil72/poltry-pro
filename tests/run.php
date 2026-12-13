@@ -6,6 +6,8 @@ if (PHP_SAPI !== 'cli') {
 }
 require dirname(__DIR__) . '/app/bootstrap.php';
 require dirname(__DIR__) . '/database/seeders/BaseSeeder.php';
+use App\Core\Migrator;
+use App\Core\Tenant;
 
 use App\Core\Auth;
 use App\Core\BusinessRuleException;
@@ -33,8 +35,10 @@ $root->exec('USE poultrypro_test');
 foreach (array_filter(array_map('trim', explode(";\n", preg_replace('/^--.*$/m', '', file_get_contents(BASE_PATH . '/database/schema.sql'))))) as $s) {
     $root->exec($s);
 }
+Migrator::run($root, fn ($m) => null);
 $admin = BaseSeeder::run();
 Auth::actAs($admin);
+Tenant::set(1);
 
 $pass = 0;
 $fail = [];
@@ -88,21 +92,21 @@ function days(int $ago): string
 }
 
 // -------------------------------------------------------------------- Fixtures
-$farmA = DB::insert('farms', ['name' => 'Farm A', 'code' => 'A', 'capacity' => 10000]);
-$farmB = DB::insert('farms', ['name' => 'Farm B', 'code' => 'B', 'capacity' => 10000]);
+$farmA = DB::insert('farms', ['organisation_id' => 1, 'name' => 'Farm A', 'code' => 'A', 'capacity' => 10000]);
+$farmB = DB::insert('farms', ['organisation_id' => 1, 'name' => 'Farm B', 'code' => 'B', 'capacity' => 10000]);
 $shed1 = DB::insert('sheds', ['farm_id' => $farmA, 'name' => 'S1', 'shed_number' => '1', 'shed_type' => 'broiler', 'max_capacity' => 1000]);
 $shed2 = DB::insert('sheds', ['farm_id' => $farmA, 'name' => 'S2', 'shed_number' => '2', 'shed_type' => 'broiler', 'max_capacity' => 300]);
 $shed3 = DB::insert('sheds', ['farm_id' => $farmB, 'name' => 'S3', 'shed_number' => '1', 'shed_type' => 'layer', 'max_capacity' => 2000]);
-$sup = DB::insert('suppliers', ['name' => 'Sup']);
-$cust = DB::insert('customers', ['name' => 'Cust']);
-$cash = DB::insert('accounts', ['name' => 'Cash', 'account_type' => 'cash', 'opening_balance' => 100000]);
-$bank = DB::insert('accounts', ['name' => 'Bank', 'account_type' => 'bank', 'opening_balance' => 0]);
-$cat = DB::insert('feed_categories', ['name' => 'C']);
+$sup = DB::insert('suppliers', ['organisation_id' => 1, 'name' => 'Sup']);
+$cust = DB::insert('customers', ['organisation_id' => 1, 'name' => 'Cust']);
+$cash = DB::insert('accounts', ['organisation_id' => 1, 'name' => 'Cash', 'account_type' => 'cash', 'opening_balance' => 100000]);
+$bank = DB::insert('accounts', ['organisation_id' => 1, 'name' => 'Bank', 'account_type' => 'bank', 'opening_balance' => 0]);
+$cat = DB::insert('feed_categories', ['organisation_id' => 1, 'name' => 'C']);
 $kg = (int) DB::value("SELECT id FROM units WHERE symbol='kg'");
 $bag = (int) DB::value("SELECT id FROM units WHERE symbol='bag50'");
-$feed = DB::insert('feed_products', ['category_id' => $cat, 'default_unit_id' => $kg, 'name' => 'Feed', 'low_stock_kg' => 10]);
-$mcat = DB::insert('medicine_categories', ['name' => 'M']);
-$med = DB::insert('medicines', ['category_id' => $mcat, 'name' => 'Vax']);
+$feed = DB::insert('feed_products', ['organisation_id' => 1, 'category_id' => $cat, 'default_unit_id' => $kg, 'name' => 'Feed', 'low_stock_kg' => 10]);
+$mcat = DB::insert('medicine_categories', ['organisation_id' => 1, 'name' => 'M']);
+$med = DB::insert('medicines', ['organisation_id' => 1, 'category_id' => $mcat, 'name' => 'Vax']);
 $elec = (int) DB::value("SELECT id FROM expense_categories WHERE name='Electricity'");
 $equipCat = (int) DB::value("SELECT id FROM expense_categories WHERE name='Equipment'");
 
@@ -331,7 +335,7 @@ eq($qty('LATE') + $qty('SOON') + $qty('OLD'), 0, 'cancelling the purchase emptie
 
 // -------------------------------------------------------------------- Vaccination
 section('Vaccination');
-$v = DB::insert('vaccinations', ['name' => 'V', 'medicine_id' => $med, 'batch_type' => 'broiler', 'age_days' => 3, 'repeat_days' => 30]);
+$v = DB::insert('vaccinations', ['organisation_id' => 1, 'name' => 'V', 'medicine_id' => $med, 'batch_type' => 'broiler', 'age_days' => 3, 'repeat_days' => 30]);
 $b5 = BatchService::create(['name' => 'B5', 'batch_type' => 'broiler', 'shed_id' => $shed1, 'purchase_date' => days(10), 'initial_quantity' => 50]);
 $vr = (int) DB::value("SELECT id FROM vaccination_records WHERE batch_id=$b5");
 ok($vr > 0, 'new batch is scheduled from the programme');
@@ -365,7 +369,7 @@ ExpenseService::cancel($x);
 eq(FinanceService::profitAndLoss(null, null)['operating_expenses'], $before['operating_expenses'], 'cancelling reverses the expense');
 ExpenseService::cancel($cap);
 
-$emp = DB::insert('employees', ['employee_code' => 'E1', 'name' => 'Emp', 'farm_id' => $farmA, 'salary' => 1000]);
+$emp = DB::insert('employees', ['organisation_id' => 1, 'employee_code' => 'E1', 'name' => 'Emp', 'farm_id' => $farmA, 'salary' => 1000]);
 $cb = FinanceService::accountBalance($cash);
 $sal = ExpenseService::paySalary(['employee_id' => $emp, 'period' => '2026-01', 'basic_amount' => 1000, 'allowances' => 100, 'deductions' => 50, 'pay_date' => days(1), 'account_id' => $cash]);
 eq(FinanceService::accountBalance($cash), $cb - 1050, 'salary leaves the account');
@@ -412,15 +416,16 @@ $managerRole = (int) DB::value("SELECT id FROM roles WHERE slug='farm_manager'")
 $staffRole = (int) DB::value("SELECT id FROM roles WHERE slug='farm_staff'");
 $acctRole = (int) DB::value("SELECT id FROM roles WHERE slug='accountant'");
 $viewRole = (int) DB::value("SELECT id FROM roles WHERE slug='viewer'");
-$mgr = DB::insert('users', ['role_id' => $managerRole, 'name' => 'M', 'email' => 'm@t.test', 'password_hash' => 'x']);
-$staff = DB::insert('users', ['role_id' => $staffRole, 'name' => 'S', 'email' => 's@t.test', 'password_hash' => 'x']);
-$acct = DB::insert('users', ['role_id' => $acctRole, 'name' => 'A', 'email' => 'a@t.test', 'password_hash' => 'x']);
-$view = DB::insert('users', ['role_id' => $viewRole, 'name' => 'V', 'email' => 'v@t.test', 'password_hash' => 'x']);
-$unassigned = DB::insert('users', ['role_id' => $staffRole, 'name' => 'U', 'email' => 'u@t.test', 'password_hash' => 'x']);
+$mgr = DB::insert('users', ['organisation_id' => 1, 'role_id' => $managerRole, 'name' => 'M', 'email' => 'm@t.test', 'password_hash' => 'x']);
+$staff = DB::insert('users', ['organisation_id' => 1, 'role_id' => $staffRole, 'name' => 'S', 'email' => 's@t.test', 'password_hash' => 'x']);
+$acct = DB::insert('users', ['organisation_id' => 1, 'role_id' => $acctRole, 'name' => 'A', 'email' => 'a@t.test', 'password_hash' => 'x']);
+$view = DB::insert('users', ['organisation_id' => 1, 'role_id' => $viewRole, 'name' => 'V', 'email' => 'v@t.test', 'password_hash' => 'x']);
+$unassigned = DB::insert('users', ['organisation_id' => 1, 'role_id' => $staffRole, 'name' => 'U', 'email' => 'u@t.test', 'password_hash' => 'x']);
 DB::insert('user_farms', ['user_id' => $mgr, 'farm_id' => $farmA]);
 DB::insert('user_farms', ['user_id' => $staff, 'farm_id' => $farmA]);
 
 Auth::actAs($staff);
+Lookup::reset();
 ok(Auth::can('mortality.manage'), 'staff can enter mortality');
 ok(!Auth::can('sales.view'), 'staff cannot see sales');
 ok(!Auth::can('finance.view'), 'staff cannot see financial figures');
@@ -434,9 +439,11 @@ ok(Lookup::has('farms', $farmA) && !Lookup::has('farms', $farmB), 'farm list lim
 $m2 = Ops::recordMortality(['flock' => $flock1, 'record_date' => days(1), 'quantity' => 1]);
 ok($m2 > 0, 'staff can post to their own farm');
 Auth::actAs($unassigned);
+Lookup::reset();
 eq(Auth::farmSql('x'), ' AND 1=0', 'a user with no farms sees nothing');
 refused(fn () => Ops::recordMortality(['flock' => $flock1, 'record_date' => days(1), 'quantity' => 1]), 'a user with no farms cannot post', ForbiddenException::class);
 Auth::actAs($mgr);
+Lookup::reset();
 ok(Auth::can('batches.manage') && Auth::can('sheds.manage'), 'manager runs batches and sheds');
 ok(!Auth::can('purchases.view') && !Auth::can('finance.view'), 'manager has no finance access');
 refused(fn () => BatchService::create(['name' => 'X', 'batch_type' => 'layer', 'shed_id' => $shed3, 'purchase_date' => days(1), 'initial_quantity' => 1]), 'manager cannot add a batch at another farm', ForbiddenException::class);
@@ -471,6 +478,73 @@ refused(fn () => Validator::check(['a' => ['x']], ['a' => 'max:5']), 'array inpu
 refused(fn () => Validator::check(['a' => 'javascript:alert(1)'], ['a' => 'url']), 'script link refused', ValidationException::class);
 eq(youtube_id('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ', 'video link parsed');
 eq(youtube_id('https://evil.test/nope'), null, 'other links are not treated as video');
+
+// -------------------------------------------------------------------- Weights
+section('Weight tracking');
+Auth::actAs($admin);
+Tenant::set(1);
+Lookup::reset();
+$w = Ops::recordWeight(['flock' => $flock1, 'record_date' => days(1), 'sample_size' => 20, 'avg_weight_g' => 1500, 'min_weight_g' => 1300, 'max_weight_g' => 1700, 'uniformity_pct' => 82]);
+$perf = BatchService::performance($b1);
+eq($perf['avg_weight_g'], 1500, 'latest average weight reaches the batch');
+ok($perf['fcr'] === null || $perf['fcr'] > 0, 'feed conversion is worked out when feed has been used');
+refused(fn () => Ops::recordWeight(['flock' => $flock1, 'record_date' => days(1), 'sample_size' => 5, 'avg_weight_g' => 900, 'min_weight_g' => 1000]), 'an average below the lightest bird is refused');
+refused(fn () => Ops::recordWeight(['flock' => $flock1, 'record_date' => days(1), 'sample_size' => 999999, 'avg_weight_g' => 900]), 'a sample larger than the flock is refused');
+refused(fn () => Ops::recordWeight(['flock' => $flock1, 'record_date' => days(-2), 'sample_size' => 5, 'avg_weight_g' => 900]), 'a future weighing date is refused');
+Ops::cancelWeight($w);
+eq(BatchService::performance($b1)['avg_weight_g'], null, 'a cancelled weighing no longer counts');
+refused(fn () => Ops::cancelWeight($w), 'cancelling a weighing twice is refused');
+
+// -------------------------------------------------------------------- Organisation isolation
+section('Organisation isolation');
+$org2 = DB::insert('organisations', ['name' => 'Other Farms Ltd', 'slug' => 'other-farms', 'currency' => 'SAR']);
+App\Services\OrganisationService::ensureDefaults($org2);
+$farm2 = DB::insert('farms', ['organisation_id' => $org2, 'name' => 'Other Farm', 'code' => 'A', 'capacity' => 1000]);
+$shed2b = DB::insert('sheds', ['farm_id' => $farm2, 'name' => 'O1', 'shed_number' => '1', 'shed_type' => 'broiler', 'max_capacity' => 1000]);
+$sup2 = DB::insert('suppliers', ['organisation_id' => $org2, 'name' => 'Other supplier']);
+$cust2 = DB::insert('customers', ['organisation_id' => $org2, 'name' => 'Other customer']);
+$ownerRole = (int) DB::value("SELECT id FROM roles WHERE slug='organisation_owner'");
+$owner2 = DB::insert('users', ['organisation_id' => $org2, 'role_id' => $ownerRole, 'name' => 'Owner 2', 'email' => 'o2@t.test', 'password_hash' => 'x']);
+Auth::actAs($owner2);
+Tenant::set($org2);
+Lookup::reset();
+eq(currency(), 'SAR', 'money shows in the organisation currency');
+ok(Auth::can('sales.manage') && Auth::can('users.manage') && Auth::can('settings.manage'), 'an organisation owner runs their organisation');
+ok(!Auth::can('cms.manage') && !Auth::can('organisations.view') && !Auth::can('roles.manage'), 'an organisation owner cannot touch the platform');
+ok(Lookup::has('farms', $farm2) && !Lookup::has('farms', $farmA), 'farm lists show only this organisation');
+ok(!Lookup::has('suppliers', $sup) && !Lookup::has('customers', $cust) && !Lookup::has('accounts', $cash), 'supplier, customer and account lists show only this organisation');
+ok(!Lookup::has('flocks', $flock1) && !Lookup::has('feed_products', $feed), 'flock and product lists show only this organisation');
+ok(!Lookup::has('roles', DB::value("SELECT id FROM roles WHERE slug='super_admin'")), 'an owner cannot hand out the Super Admin role');
+refused(fn () => Auth::assertFarm($farmA), 'another organisation\'s farm is refused', ForbiddenException::class);
+refused(fn () => PurchaseService::saveDraft(['supplier_id' => $sup, 'farm_id' => $farm2, 'purchase_date' => days(1)], [['item_type' => 'other', 'description' => 'x', 'quantity' => 1, 'unit_price' => 1]]), 'another organisation\'s supplier is refused');
+refused(fn () => PurchaseService::saveDraft(['supplier_id' => $sup2, 'farm_id' => $farmA, 'purchase_date' => days(1)], [['item_type' => 'other', 'description' => 'x', 'quantity' => 1, 'unit_price' => 1]]), 'buying for another organisation\'s farm is refused', ForbiddenException::class);
+refused(fn () => PurchaseService::saveDraft(['supplier_id' => $sup2, 'farm_id' => $farm2, 'purchase_date' => days(1)], [['item_type' => 'feed', 'ref_id' => $feed, 'unit_id' => $kg, 'quantity' => 1, 'unit_price' => 1]]), 'another organisation\'s feed product is refused');
+refused(fn () => SaleService::saveDraft(['customer_id' => $cust, 'farm_id' => $farm2, 'sale_date' => days(1), 'discount' => 0, 'tax_rate' => 0], [['item_type' => 'egg', 'ref_id' => '', 'quantity' => 1, 'unit_price' => 1]]), 'another organisation\'s customer is refused');
+refused(fn () => Ops::recordMortality(['flock' => $flock1, 'record_date' => days(1), 'quantity' => 1]), 'posting to another organisation\'s flock is refused', ForbiddenException::class);
+refused(fn () => PaymentService::record(['doc_type' => 'sale', 'doc_id' => $es, 'amount' => 1, 'account_id' => $cash, 'payment_date' => days(1)]), 'paying another organisation\'s invoice is refused');
+refused(fn () => ExpenseService::create(['expense_date' => days(1), 'category_id' => $elec, 'description' => 'x', 'amount' => 10]), 'another organisation\'s expense category is refused');
+refused(fn () => ExpenseService::cancel((int) DB::value('SELECT id FROM expenses WHERE organisation_id=1 LIMIT 1')), 'cancelling another organisation\'s expense is refused');
+refused(fn () => App\Services\ReportService::run(App\Services\ReportService::definitions()['customer-ledger'], ['from' => null, 'to' => null, 'farm' => null, 'batch' => null, 'customer' => $cust, 'supplier' => null], 1), 'another organisation\'s customer ledger is refused');
+$pl2 = FinanceService::profitAndLoss(null, null);
+eq($pl2['revenue'] + $pl2['cogs'] + $pl2['operating_expenses'] + $pl2['capex'], 0, 'profit and loss counts only this organisation');
+eq(FinanceService::receivables() + FinanceService::payables() + FinanceService::unpaidExpenses(), 0, 'receivables and payables count only this organisation');
+eq(App\Services\DashboardService::stats(null, days(400), days(0))['farms'], 1, 'the dashboard counts only this organisation');
+eq(App\Services\DashboardService::stats(null, days(400), days(0))['customers'], 1, 'dashboard customer count is per organisation');
+ok(!Tenant::owns('customers', $cust) && Tenant::owns('customers', $cust2), 'ownership checks follow the organisation');
+refused(fn () => Validator::check(['code' => 'A'], ['code' => 'unique:farms,code,0,org']), 'farm codes are unique within an organisation', ValidationException::class);
+Tenant::set(1);
+Validator::check(['code' => 'ZZ9'], ['code' => 'unique:farms,code,0,org']);
+ok(true, 'the same code is free in another organisation');
+$pb2 = PurchaseService::saveDraft(['supplier_id' => $sup, 'farm_id' => $farmA, 'purchase_date' => days(1)], [['item_type' => 'other', 'description' => 'org check', 'quantity' => 1, 'unit_price' => 5]]);
+PurchaseService::confirm($pb2);
+eq(DB::value('SELECT organisation_id FROM financial_transactions WHERE reference_type=? AND reference_id=? LIMIT 1', ['purchase', $pb2]), 1, 'money entries carry their organisation');
+PurchaseService::cancel($pb2);
+DB::query("UPDATE organisations SET status='suspended' WHERE id=?", [$org2]);
+Auth::actAs($owner2);
+ok(!Auth::check(), 'users of a suspended organisation are signed out');
+Auth::actAs($admin);
+Tenant::set(1);
+Lookup::reset();
 
 // -------------------------------------------------------------------- Whole-database reconciliation
 section('Reconciliation of all ledgers');

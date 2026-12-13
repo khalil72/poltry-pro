@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Core\Activity;
 use App\Core\Auth;
+use App\Core\Tenant;
 use App\Core\BusinessRuleException;
 use App\Core\Database as DB;
 
@@ -12,7 +13,7 @@ class ExpenseService
     public static function create(array $d): int
     {
         return DB::transaction(function () use ($d) {
-            $cat = DB::one('SELECT * FROM expense_categories WHERE id=? AND deleted_at IS NULL', [$d['category_id']]);
+            $cat = DB::one('SELECT * FROM expense_categories WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$d['category_id'], Tenant::id()]);
             if (!$cat) {
                 throw new BusinessRuleException('Choose a category.');
             }
@@ -34,7 +35,7 @@ class ExpenseService
                 throw new BusinessRuleException('The amount paid cannot be more than the expense.');
             }
             $id = DB::insert('expenses', [
-                'expense_date' => $d['expense_date'], 'category_id' => $d['category_id'], 'farm_id' => $farm, 'batch_id' => $batch,
+                'organisation_id' => Tenant::id(), 'expense_date' => $d['expense_date'], 'category_id' => $d['category_id'], 'farm_id' => $farm, 'batch_id' => $batch,
                 'description' => $d['description'], 'amount' => $amount, 'receipt' => $d['receipt'] ?? null, 'created_by' => Auth::id(),
             ]);
             FinanceService::post(
@@ -59,7 +60,7 @@ class ExpenseService
     public static function cancel(int $id, ?string $reason = null, bool $fromSalary = false): void
     {
         DB::transaction(function () use ($id, $reason, $fromSalary) {
-            $x = DB::one('SELECT * FROM expenses WHERE id=? FOR UPDATE', [$id]);
+            $x = DB::one('SELECT * FROM expenses WHERE id=? AND organisation_id=? FOR UPDATE', [$id, Tenant::id()]);
             if (!$x || $x['status'] !== 'posted') {
                 throw new BusinessRuleException('This expense is already cancelled.');
             }
@@ -80,7 +81,7 @@ class ExpenseService
     public static function paySalary(array $d): int
     {
         return DB::transaction(function () use ($d) {
-            $emp = DB::one('SELECT * FROM employees WHERE id=? AND deleted_at IS NULL', [$d['employee_id']]);
+            $emp = DB::one('SELECT * FROM employees WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$d['employee_id'], Tenant::id()]);
             if (!$emp) {
                 throw new BusinessRuleException('Choose an employee.');
             }
@@ -95,7 +96,7 @@ class ExpenseService
             if ($net <= 0) {
                 throw new BusinessRuleException('Net salary must be greater than zero.');
             }
-            $cat = DB::value("SELECT id FROM expense_categories WHERE name='Employee Salaries'");
+            $cat = DB::value("SELECT id FROM expense_categories WHERE name='Employee Salaries' AND organisation_id=?", [Tenant::id()]);
             if (!$cat) {
                 throw new BusinessRuleException('Add an expense category named Employee Salaries first.');
             }
@@ -105,7 +106,7 @@ class ExpenseService
                 'account_id' => $d['account_id'], 'method' => $d['method'] ?? 'cash',
             ]);
             return DB::insert('salaries', [
-                'employee_id' => $emp['id'], 'period' => $d['period'], 'basic_amount' => $basic, 'allowances' => $allow, 'deductions' => $deduct,
+                'organisation_id' => Tenant::id(), 'employee_id' => $emp['id'], 'period' => $d['period'], 'basic_amount' => $basic, 'allowances' => $allow, 'deductions' => $deduct,
                 'net_amount' => $net, 'pay_date' => $d['pay_date'], 'expense_id' => $expenseId, 'notes' => $d['notes'] ?? null,
                 'active_key' => $activeKey, 'created_by' => Auth::id(),
             ]);
@@ -115,7 +116,7 @@ class ExpenseService
     public static function cancelSalary(int $id, ?string $reason = null): void
     {
         DB::transaction(function () use ($id, $reason) {
-            $s = DB::one('SELECT * FROM salaries WHERE id=? FOR UPDATE', [$id]);
+            $s = DB::one('SELECT * FROM salaries WHERE id=? AND organisation_id=? FOR UPDATE', [$id, Tenant::id()]);
             if (!$s || $s['status'] !== 'posted') {
                 throw new BusinessRuleException('This salary payment is already cancelled.');
             }

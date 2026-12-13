@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Core\Activity;
 use App\Core\Auth;
+use App\Core\Tenant;
 use App\Core\BusinessRuleException;
 use App\Core\Database as DB;
 
@@ -20,6 +21,9 @@ class BatchService
         }
         $farmId = (int) $shed['farm_id'];
         Auth::assertFarm($farmId);
+        if (!empty($d['supplier_id'])) {
+            Tenant::assertOwns('suppliers', (int) $d['supplier_id'], 'a supplier');
+        }
         $price = (float) ($d['purchase_price'] ?? 0);
         if ($price > 0 && empty($d['supplier_id'])) {
             throw new BusinessRuleException('Choose the supplier when entering a purchase price, so the cost is recorded against them.');
@@ -98,6 +102,7 @@ class BatchService
         $medCost = $fin('cogs', 'medicine');
         $otherCost = $fin('opex');
         $feedKg = (float) DB::value("SELECT COALESCE(SUM(quantity_kg),0) FROM feed_consumption WHERE batch_id=? AND status='posted'", [$id]);
+        $weight = DB::one("SELECT avg_weight_g, record_date FROM weight_records WHERE batch_id=? AND status='posted' ORDER BY record_date DESC, id DESC LIMIT 1", [$id]);
         $eggs = DB::one("SELECT COALESCE(SUM(total_eggs),0) total, COALESCE(SUM(good_eggs),0) good FROM egg_production WHERE batch_id=? AND status='posted'", [$id]);
         return [
             'age_days' => self::ageDays($b),
@@ -105,6 +110,9 @@ class BatchService
             'dead' => $dead, 'sold' => -$get('sale'), 'adjust_in' => $get('adjustment_in'), 'reductions' => -$get('adjustment_out'),
             'current' => $current,
             'mortality_pct' => $b['initial_quantity'] > 0 ? round($dead / $b['initial_quantity'] * 100, 2) : 0,
+            // Feed eaten so far divided by the live weight now. It ignores birds already sold or lost, so it is an estimate.
+            'avg_weight_g' => $weight ? (float) $weight['avg_weight_g'] : null, 'weighed_on' => $weight['record_date'] ?? null,
+            'fcr' => $weight && $current > 0 && $feedKg > 0 ? round($feedKg / ($current * (float) $weight['avg_weight_g'] / 1000), 2) : null,
             'feed_kg' => $feedKg, 'eggs_total' => (int) $eggs['total'], 'eggs_good' => (int) $eggs['good'],
             'revenue' => $revenue, 'bird_cost' => $birdCost, 'feed_cost' => $feedCost, 'medicine_cost' => $medCost, 'other_cost' => $otherCost,
             'profit' => $revenue - $birdCost - $feedCost - $medCost - $otherCost,

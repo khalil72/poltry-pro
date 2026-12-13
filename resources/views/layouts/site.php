@@ -1,53 +1,79 @@
 <?php
-$company = setting('company_name', config('app.name'));
-$siteTitle = setting('seo_title', $company);
-$fullTitle = isset($pageTitle) ? "$pageTitle | $company" : $siteTitle;
-$desc = $metaDescription ?? setting('seo_description');
+use App\Core\Database as DB;
+use App\Core\I18n;
+use App\Controllers\Site\SiteController;
+use App\Services\Ads;
+use App\Services\Seo;
+use App\Services\Features;
+
+$company = setting('company_name', 'PoultryPro');
+$l = I18n::info();
+$rtl = is_rtl();
+$title = $seo['path'] === '' ? $company . ' | ' . $seo['title'] : $seo['title'] . ' | ' . $company;
+$canonical = $seo['translated'] ? Seo::url($seo['path']) : Seo::url($seo['path'], I18n::default());
 $flash = App\Core\Session::pull('_flash', []);
-$path = '/' . trim(App\Core\Request::path(), '/');
-$nav = [['Home', ''], ['About Us', 'about'], ['Our Farms', 'farms'], ['Products', 'products'], ['Services', 'services'], ['Facilities', 'facilities'], ['Gallery', 'gallery'], ['Blog', 'blog'], ['Contact', 'contact']];
-$wa = preg_replace('/\D/', '', setting('contact_whatsapp'));
-$logo = setting('logo');
-$social = array_filter(['facebook' => setting('social_facebook'), 'instagram' => setting('social_instagram'), 'youtube' => setting('social_youtube'), 'linkedin' => setting('social_linkedin')]);
+$hasBlog = Features::enabled('blog');
+$hasDemo = Features::enabled('demo_form');
+$hasTranslator = Features::enabled('translator') && App\Services\TranslationService::configured();
+$publicEmail = public_email();
+$nav = array_values(array_filter([['features', __('Features')], ['solutions', __('Solutions')], ['pricing', __('Pricing')], $hasBlog ? ['blog', __('Blog')] : null, ['about', __('About')], ['contact', __('Contact')]]));
+$active = fn ($p) => $navPath === $p || str_starts_with($navPath, $p . '/');
+$ogImage = rtrim(site_origin(), '/') . url('assets/' . ($seo['image'] ?: 'images/screens/dashboard.jpg'));
+$social = array_filter(['facebook' => setting('social_facebook'), 'instagram' => setting('social_instagram'), 'youtube' => setting('social_youtube'), 'linkedin' => setting('social_linkedin'), 'twitter-x' => setting('social_x')]);
+$fontFamily = in_array(locale(), ['ar', 'ur'], true) ? 'script-arabic' : (locale() === 'hi' ? 'script-devanagari' : 'script-latin');
 ?>
 <!doctype html>
-<html lang="en">
+<html lang="<?= e($l['html']) ?>" dir="<?= $rtl ? 'rtl' : 'ltr' ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e($fullTitle) ?></title>
-<meta name="description" content="<?= e($desc) ?>">
-<?php if ($k = setting('seo_keywords')): ?><meta name="keywords" content="<?= e($k) ?>"><?php endif; ?>
-<link rel="canonical" href="<?= e(absolute_url(ltrim($path, '/'))) ?>">
-<meta property="og:title" content="<?= e($fullTitle) ?>"><meta property="og:description" content="<?= e($desc) ?>"><meta property="og:type" content="website">
-<meta property="og:image" content="<?= e(absolute_url('assets/' . (($ogImage ?? null) ?: setting('hero_image', 'images/site/hero-shed.jpg')))) ?>">
-<?php if ($favicon = setting('favicon')): ?><link rel="icon" href="<?= e(asset($favicon)) ?>"><?php endif; ?>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="<?= e(asset('vendor/bootstrap/css/bootstrap.min.css')) ?>">
+<title><?= e($title) ?></title>
+<meta name="description" content="<?= e($seo['description']) ?>">
+<?php if (!empty($seo['noindex'])): ?><meta name="robots" content="noindex,follow"><?php endif; ?>
+<link rel="canonical" href="<?= e($canonical) ?>">
+<?php if ($seo['translated']): foreach (Seo::alternates($seo['path']) as $lang => $href): ?><link rel="alternate" hreflang="<?= e($lang) ?>" href="<?= e($href) ?>">
+<?php endforeach; endif; ?>
+<meta property="og:site_name" content="<?= e($company) ?>">
+<meta property="og:title" content="<?= e($seo['title']) ?>">
+<meta property="og:description" content="<?= e($seo['description']) ?>">
+<meta property="og:type" content="<?= e($seo['type']) ?>">
+<meta property="og:url" content="<?= e($canonical) ?>">
+<meta property="og:image" content="<?= e($ogImage) ?>">
+<meta property="og:locale" content="<?= e($l['og']) ?>">
+<meta name="twitter:card" content="summary_large_image">
+<?php if ($v = setting('google_site_verification')): ?><meta name="google-site-verification" content="<?= e($v) ?>"><?php endif; ?>
+<?= favicon_links() ?>
+<link rel="stylesheet" href="<?= e(asset('fonts/fonts.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset($rtl ? 'vendor/bootstrap/css/bootstrap.rtl.min.css' : 'vendor/bootstrap/css/bootstrap.min.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('vendor/bi/bootstrap-icons.min.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/site.css')) ?>">
+<script type="application/ld+json"><?= Seo::graph($seo['schema']) ?></script>
+<?= Ads::head(!empty($seo['ads'])) ?>
 </head>
-<body class="<?= !empty($navHome) ? 'on-home' : '' ?>">
-<a class="visually-hidden-focusable skip" href="#main">Skip to content</a>
-<header class="site-head" id="siteHead">
-  <nav class="navbar navbar-expand-xl" aria-label="Main">
+<body class="<?= e($fontFamily) ?>">
+<a class="visually-hidden-focusable skip" href="#main"><?= e(__('Skip to content')) ?></a>
+<header class="topnav" id="topnav">
+  <nav class="navbar navbar-expand-lg" aria-label="<?= e(__('Main')) ?>">
     <div class="container-xl">
-      <a class="navbar-brand site-brand" href="<?= e(url('')) ?>">
-        <?php if ($logo): ?><img src="<?= e(asset($logo)) ?>" alt="" height="36"><?php else: ?><span class="egg-mark" aria-hidden="true"></span><?php endif; ?>
-        <span><?= e($company) ?></span>
-      </a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Open menu"><i class="bi bi-list"></i></button>
+      <a class="navbar-brand brand" href="<?= e(lurl('')) ?>"><?= brand_mark(false, 'brand-mark') ?><span><?= e($company) ?></span></a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="<?= e(__('Open menu')) ?>"><i class="bi bi-list"></i></button>
       <div class="collapse navbar-collapse" id="mainNav">
-        <ul class="navbar-nav mx-auto">
-          <?php foreach ($nav as [$label, $href]):
-              $active = $href === '' ? $path === '/' : str_starts_with($path, '/' . $href); ?>
-            <li class="nav-item"><a class="nav-link <?= $active ? 'active' : '' ?>" <?= $active ? 'aria-current="page"' : '' ?> href="<?= e(url($href)) ?>"><?= e($label) ?></a></li>
+        <ul class="navbar-nav mx-lg-auto">
+          <?php foreach ($nav as [$p, $label]): $href = $p === 'blog' ? url('blog') : lurl($p); ?>
+            <li class="nav-item"><a class="nav-link <?= $active($p) ? 'active' : '' ?>" <?= $active($p) ? 'aria-current="page"' : '' ?> href="<?= e($href) ?>"><?= e($label) ?></a></li>
           <?php endforeach; ?>
         </ul>
-        <div class="d-flex align-items-center gap-2 nav-actions">
-          <?php if ($wa): ?><a class="btn-wa" href="https://wa.me/<?= e($wa) ?>" target="_blank" rel="noopener" aria-label="Message us on WhatsApp"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
-          <a class="btn btn-yolk" href="<?= e(url('quote')) ?>">Get a Quote</a>
+        <div class="nav-actions">
+          <div class="dropdown">
+            <button class="btn-lang" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="<?= e(__('Language')) ?>"><i class="bi bi-globe2" aria-hidden="true"></i><span><?= e($l['native']) ?></span></button>
+            <ul class="dropdown-menu dropdown-menu-end lang-menu">
+              <?php foreach (I18n::locales() as $code => $info): $to = $seo['translated'] ? lurl($seo['path'], $code) : lurl('', $code); ?>
+                <li><a class="dropdown-item <?= $code === locale() ? 'active' : '' ?>" href="<?= e($to) ?>" hreflang="<?= e($info['html']) ?>" lang="<?= e($info['html']) ?>" data-locale="<?= e($code) ?>"><?= e($info['native']) ?></a></li>
+              <?php endforeach; ?>
+            </ul>
+          </div>
+          <a class="link-signin" href="<?= e(url('admin/login')) ?>" rel="nofollow"><?= e(__('Sign in')) ?></a>
+          <?php if ($hasDemo): ?><a class="btn btn-brand btn-sm" href="<?= e(lurl('demo')) ?>"><?= e(__('Request a Demo')) ?></a><?php endif; ?>
         </div>
       </div>
     </div>
@@ -56,41 +82,69 @@ $social = array_filter(['facebook' => setting('social_facebook'), 'instagram' =>
 
 <?php if ($flash): ?>
 <div class="site-flash" role="status">
-  <?php foreach ($flash as $f): ?><div class="alert alert-<?= $f['type'] === 'error' ? 'danger' : 'success' ?> alert-dismissible mb-2"><?= e($f['message']) ?><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div><?php endforeach; ?>
+  <?php foreach ($flash as $f): ?><div class="alert alert-<?= $f['type'] === 'error' ? 'danger' : 'success' ?> alert-dismissible shadow-sm mb-2"><?= e($f['message']) ?><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="<?= e(__('Close')) ?>"></button></div><?php endforeach; ?>
 </div>
 <?php endif; ?>
 
 <main id="main"><?= $content ?></main>
 
-<footer class="site-foot">
+<footer class="site-footer">
   <div class="container-xl">
     <div class="row g-5">
       <div class="col-lg-4">
-        <div class="site-brand mb-3"><span class="egg-mark" aria-hidden="true"></span><span><?= e($company) ?></span></div>
-        <p class="foot-about"><?= e(setting('footer_about')) ?></p>
-        <?php if ($social): ?><div class="d-flex gap-2"><?php foreach ($social as $net => $link): ?><a class="foot-social" href="<?= e($link) ?>" target="_blank" rel="noopener" aria-label="<?= e(ucfirst($net)) ?>"><i class="bi bi-<?= e($net) ?>"></i></a><?php endforeach; ?></div><?php endif; ?>
+        <a class="brand brand-light mb-3" href="<?= e(lurl('')) ?>"><?= brand_mark(true, 'brand-mark') ?><span><?= e($company) ?></span></a>
+        <p class="foot-intro"><?= e(__('Poultry farm management software for broiler, layer and multi-farm businesses, with free, sourced guides on poultry farming.')) ?></p>
+        <?php if ($social): ?><div class="d-flex gap-2"><?php foreach ($social as $net => $link): ?><a class="foot-social" href="<?= e($link) ?>" target="_blank" rel="noopener" aria-label="<?= e(ucfirst(str_replace('twitter-', '', $net))) ?>"><i class="bi bi-<?= e($net) ?>"></i></a><?php endforeach; ?></div><?php endif; ?>
       </div>
-      <div class="col-6 col-lg-2"><h2 class="foot-h">Quick links</h2><ul class="foot-list"><li><a href="<?= e(url('about')) ?>">About us</a></li><li><a href="<?= e(url('farms')) ?>">Our farms</a></li><li><a href="<?= e(url('facilities')) ?>">Facilities</a></li><li><a href="<?= e(url('gallery')) ?>">Gallery</a></li><li><a href="<?= e(url('blog')) ?>">Blog</a></li><li><a href="<?= e(url('contact')) ?>">Contact</a></li></ul></div>
-      <div class="col-6 col-lg-2"><h2 class="foot-h">Products</h2><ul class="foot-list"><?php foreach (App\Core\Database::all('SELECT name, slug FROM products WHERE is_published=1 AND deleted_at IS NULL ORDER BY sort_order LIMIT 6') as $p): ?><li><a href="<?= e(url('products/' . $p['slug'])) ?>"><?= e($p['name']) ?></a></li><?php endforeach; ?></ul></div>
-      <div class="col-lg-4">
-        <h2 class="foot-h">Reach us</h2>
-        <ul class="foot-list mb-4">
-          <?php if ($a = setting('contact_address')): ?><li><?= e($a) ?></li><?php endif; ?>
-          <?php if ($a = setting('contact_phone')): ?><li><a href="tel:<?= e(preg_replace('/[^0-9+]/', '', $a)) ?>"><?= e($a) ?></a></li><?php endif; ?>
-          <?php if ($a = setting('contact_email')): ?><li><a href="mailto:<?= e($a) ?>"><?= e($a) ?></a></li><?php endif; ?>
+      <div class="col-6 col-md-3 col-lg-2">
+        <h2 class="foot-h"><?= e(__('Product')) ?></h2>
+        <ul class="foot-list">
+          <li><a href="<?= e(lurl('features')) ?>"><?= e(__('Features')) ?></a></li>
+          <li><a href="<?= e(lurl('solutions')) ?>"><?= e(__('Solutions')) ?></a></li>
+          <li><a href="<?= e(lurl('pricing')) ?>"><?= e(__('Pricing')) ?></a></li>
+          <?php if ($hasDemo): ?><li><a href="<?= e(lurl('demo')) ?>"><?= e(__('Request a Demo')) ?></a></li><?php endif; ?>
+          <li><a href="<?= e(url('admin/login')) ?>" rel="nofollow"><?= e(__('Sign in')) ?></a></li>
         </ul>
-        <h2 class="foot-h">Newsletter</h2>
-        <form class="foot-news" method="post" action="<?= e(url('newsletter')) ?>"><?= csrf_field() ?>
-          <input class="form-control" type="email" name="email" placeholder="Your email" aria-label="Your email" required>
-          <button class="btn btn-yolk">Subscribe</button>
-        </form>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <h2 class="foot-h"><?= e(__('Resources')) ?></h2>
+        <ul class="foot-list">
+          <?php if ($hasBlog): ?><li><a href="<?= e(url('blog')) ?>"><?= e(__('Poultry farming guides')) ?></a></li><?php endif; ?>
+          <?php if ($hasTranslator): ?><li><a href="<?= e(lurl('tools/translator')) ?>"><?= e(__('Language translator')) ?></a></li><?php endif; ?>
+          <li><a href="<?= e(lurl('faq')) ?>"><?= e(__('FAQ')) ?></a></li>
+          <li><a href="<?= e(url('editorial-policy')) ?>"><?= e(__('Editorial policy')) ?></a></li>
+        </ul>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <h2 class="foot-h"><?= e(__('Company')) ?></h2>
+        <ul class="foot-list">
+          <li><a href="<?= e(lurl('about')) ?>"><?= e(__('About us')) ?></a></li>
+          <li><a href="<?= e(lurl('contact')) ?>"><?= e(__('Contact us')) ?></a></li>
+          <?php if ($publicEmail): ?><li><a href="mailto:<?= e($publicEmail) ?>" class="foot-email"><i class="bi bi-envelope" aria-hidden="true"></i> <span dir="ltr"><?= e($publicEmail) ?></span></a></li><?php endif; ?>
+        </ul>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <h2 class="foot-h"><?= e(__('Legal')) ?></h2>
+        <ul class="foot-list">
+          <li><a href="<?= e(url('privacy-policy')) ?>"><?= e(__('Privacy Policy')) ?></a></li>
+          <li><a href="<?= e(url('terms')) ?>"><?= e(__('Terms and Conditions')) ?></a></li>
+          <li><a href="<?= e(url('disclaimer')) ?>"><?= e(__('Disclaimer')) ?></a></li>
+          <li><a href="<?= e(url('cookie-policy')) ?>"><?= e(__('Cookie Policy')) ?></a></li>
+          <li><button type="button" class="link-button" id="cookieSettings"><?= e(__('Cookie settings')) ?></button></li>
+        </ul>
       </div>
     </div>
-    <div class="foot-base"><span><?= e(str_replace('{year}', date('Y'), setting('footer_copyright', '© {year} ' . $company))) ?></span><a href="<?= e(url('admin/login')) ?>">Staff sign-in</a></div>
+    <div class="foot-base"><span>© <?= date('Y') ?> <?= e($company) ?></span><span><?= e(__('Farm advice on this site is general information, not veterinary advice.')) ?></span></div>
   </div>
 </footer>
-<?php if ($wa): ?><a class="wa-float" href="https://wa.me/<?= e($wa) ?>" target="_blank" rel="noopener" aria-label="Message us on WhatsApp"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
+
+<div class="modal fade" id="cookieModal" tabindex="-1" aria-labelledby="cookieModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h5" id="cookieModalTitle"><?= e(__('Cookie settings')) ?></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?= e(__('Close')) ?>"></button></div>
+  <div class="modal-body"><p><?= e(__('This website only uses cookies that it needs to work: one keeps forms secure and you signed in, and one remembers the language you chose. There are no advertising or tracking cookies to switch on or off right now.')) ?></p><a href="<?= e(url('cookie-policy')) ?>"><?= e(__('Read the Cookie Policy')) ?></a></div>
+</div></div></div>
+
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
+<script>window.PP = {ads: <?= Ads::enabled() ? 'true' : 'false' ?>, cookiePath: <?= json_encode(base_path_url() . '/') ?>};</script>
 <script src="<?= e(asset('js/site.js')) ?>"></script>
 </body>
 </html>

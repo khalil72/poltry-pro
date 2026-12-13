@@ -8,6 +8,7 @@ use App\Core\DataTable;
 use App\Core\Database as DB;
 use App\Core\NotFoundException;
 use App\Core\Request;
+use App\Core\Tenant;
 use App\Core\Uploader;
 use App\Core\ValidationException;
 use App\Core\Validator;
@@ -43,7 +44,12 @@ class CrudController extends AdminController
         if (!empty($r['soft'])) {
             $w .= ' AND t.deleted_at IS NULL';
         }
-        if (!empty($r['farm_column'])) {
+        if (!empty($r['org_column'])) {
+            $w .= Tenant::sql($r['org_column']);
+            if (!empty($r['farm_column'])) {
+                $w .= Auth::restrictedFarmSql($r['farm_column']);
+            }
+        } elseif (!empty($r['farm_column'])) {
             $w .= Auth::farmSql($r['farm_column']);
         }
         return $w;
@@ -83,7 +89,7 @@ class CrudController extends AdminController
         $this->assertWritable($r, 'create');
         $this->view('admin/crud/form', [
             'slug' => $slug, 'r' => $r, 'row' => [], 'fields' => $this->formFields($r, false),
-            'action' => "admin/$slug", 'title' => 'New ' . strtolower($r['singular']),
+            'action' => "admin/$slug", 'title' => __('New :item', ['item' => lc(__($r['singular']))]),
         ]);
     }
 
@@ -100,7 +106,7 @@ class CrudController extends AdminController
             if (!empty($r['store'])) {
                 $id = $r['store']($data);
             } else {
-                $id = DB::insert($r['table'], $this->columnsOnly($r, $data) + ($r['defaults'] ?? []));
+                $id = DB::insert($r['table'], $this->columnsOnly($r, $data) + ($r['defaults'] ?? []) + $this->orgDefaults($r));
                 Activity::log('create', $slug, $id, $data['name'] ?? $data['title'] ?? null);
             }
             if (!empty($r['after_save'])) {
@@ -108,7 +114,7 @@ class CrudController extends AdminController
             }
             return $id;
         });
-        flash('success', $r['singular'] . ' saved.');
+        flash('success', __('Saved: :item.', ['item' => lc(__($r['singular']))]));
         redirect("admin/$slug");
     }
 
@@ -122,7 +128,7 @@ class CrudController extends AdminController
         }
         $this->view('admin/crud/form', [
             'slug' => $slug, 'r' => $r, 'row' => $row, 'fields' => $this->formFields($r, true),
-            'action' => "admin/$slug/$id", 'title' => 'Edit ' . strtolower($r['singular']),
+            'action' => "admin/$slug/$id", 'title' => __('Edit :item', ['item' => lc(__($r['singular']))]),
         ]);
     }
 
@@ -151,7 +157,7 @@ class CrudController extends AdminController
             }
             Activity::log('update', $slug, $id, $data['name'] ?? $data['title'] ?? null);
         });
-        flash('success', $r['singular'] . ' updated.');
+        flash('success', __('Updated: :item.', ['item' => lc(__($r['singular']))]));
         redirect("admin/$slug");
     }
 
@@ -164,7 +170,7 @@ class CrudController extends AdminController
         }
         $extra = !empty($r['show_data']) ? $r['show_data']($row) : [];
         $this->view('admin/crud/show', [
-            'slug' => $slug, 'r' => $r, 'row' => $row, 'extra' => $extra, 'title' => $row['name'] ?? $row['title'] ?? $r['singular'],
+            'slug' => $slug, 'r' => $r, 'row' => $row, 'extra' => $extra, 'title' => $row['name'] ?? $row['title'] ?? __($r['singular']),
         ]);
     }
 
@@ -195,7 +201,7 @@ class CrudController extends AdminController
             }
             Activity::log('delete', $slug, $id, $row['name'] ?? $row['title'] ?? null);
         }
-        flash('success', $r['singular'] . ' deleted.');
+        flash('success', __('Deleted: :item.', ['item' => lc(__($r['singular']))]));
         redirect("admin/$slug");
     }
 
@@ -208,7 +214,7 @@ class CrudController extends AdminController
         $this->row($r, (int) $id);
         $reason = mb_substr((string) Request::input('reason', ''), 0, 255) ?: null;
         $r['cancel']((int) $id, $reason);
-        flash('success', $r['singular'] . ' ' . strtolower(($r['cancel_label'] ?? 'Cancel') === 'Void' ? 'voided' : 'cancelled') . '. Its stock and money effects were reversed.');
+        flash('success', (($r['cancel_label'] ?? 'Cancel') === 'Void' ? __('Voided: :item.', ['item' => lc(__($r['singular']))]) : __('Cancelled: :item.', ['item' => lc(__($r['singular']))])) . ' ' . __('Its stock and money effects were reversed.'));
         $back = $_SERVER['HTTP_REFERER'] ?? '';
         redirect(str_contains($back, "/admin/$slug/$id") ? "admin/$slug/$id" : "admin/$slug");
     }
@@ -241,7 +247,8 @@ class CrudController extends AdminController
             }
             $rule = $f['rules'] ?? '';
             if (!empty($f['unique'])) {
-                $rule = trim($rule . "|unique:{$r['table']},$n" . ($id ? ",$id" : ''), '|');
+                $scope = !empty($r['org_column']) && empty($f['unique_global']) ? ',org' : '';
+                $rule = trim($rule . "|unique:{$r['table']},$n," . ($id ?: 0) . $scope, '|');
             }
             $rules[$n] = $rule;
         }
@@ -303,6 +310,12 @@ class CrudController extends AdminController
             Auth::assertFarm((int) $data['farm_id']);
         }
         return $data;
+    }
+
+    /** New rows of an organisation's table belong to the current organisation. */
+    private function orgDefaults(array $r): array
+    {
+        return !empty($r['org_column']) && str_starts_with($r['org_column'], 't.') ? [substr($r['org_column'], 2) => Tenant::id()] : [];
     }
 
     private function columnsOnly(array $r, array $data): array

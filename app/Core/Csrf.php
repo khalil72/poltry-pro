@@ -24,13 +24,13 @@ class Csrf
     {
         $sent = $_POST['_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
         if (!is_string($sent) || !hash_equals(self::token(), $sent)) {
-            throw new BusinessRuleException('This page expired. Reload it and try again.');
+            throw new BusinessRuleException(__('This page expired. Reload it and try again.'));
         }
         $once = $_POST['_once'] ?? null;
         if (is_string($once) && $once !== '') {
             $used = $_SESSION['_used_once'] ?? [];
             if (in_array($once, $used, true)) {
-                throw new BusinessRuleException('This form was already submitted, so it was not saved again.');
+                throw new BusinessRuleException(__('This form was already submitted, so it was not saved again.'));
             }
             $used[] = $once;
             $_SESSION['_used_once'] = array_slice($used, -self::USED_KEEP);

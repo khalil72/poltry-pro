@@ -3,7 +3,7 @@
 <body><div class="doc">
 <?php if (!empty($print)): ?><div class="no-print"><button onclick="window.print()">Print</button></div><?php endif; ?>
 <table class="doc-head"><tr>
-  <td><div class="company"><?= e(setting('company_name', config('app.name'))) ?></div><div class="muted"><?= e(setting('contact_address')) ?><br><?= e(setting('contact_phone')) ?> · <?= e(setting('contact_email')) ?></div></td>
+  <td><?= brand_print_mark() ?><div class="company"><?= e(setting('company_name', config('app.name'))) ?></div><div class="muted"><?= e(setting('contact_address')) ?><br><?= e(setting('contact_phone')) ?> · <?= e(setting('contact_email')) ?></div></td>
   <td><div class="doc-title"><?= $purchase['status'] === 'draft' ? 'PURCHASE ORDER' : 'PURCHASE INVOICE' ?></div><div class="r muted"><?= e($purchase['purchase_no']) ?><br><?= e(fdate($purchase['purchase_date'])) ?></div>
   <?php if ($purchase['status'] === 'cancelled'): ?><div class="r"><span class="stamp">CANCELLED</span></div><?php endif; ?></td>
 </tr></table>
@@ -12,7 +12,7 @@
   <td class="r"><strong>Deliver to</strong><br><?= e($farm['name']) ?><br><span class="muted"><?= e($farm['location']) ?></span></td>
 </tr></table>
 <table class="items"><thead><tr><th>Item</th><th>Type</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Total</th></tr></thead><tbody>
-<?php foreach ($items as $i): ?><tr><td><?= e($i['description']) ?><?= $i['lot_no'] ? '<br><span class="muted">Lot ' . e($i['lot_no']) . '</span>' : '' ?></td><td><?= e(label_of($i['item_type'])) ?></td><td class="r"><?= e(rtrim(rtrim(num($i['quantity'], 3), '0'), '.')) ?></td><td class="r"><?= e(money($i['unit_price'], false)) ?></td><td class="r"><?= e(money($i['line_total'], false)) ?></td></tr><?php endforeach; ?>
+<?php foreach ($items as $i): ?><tr><td><?= e($i['description']) ?><?= $i['lot_no'] ? '<br><span class="muted">Lot ' . e($i['lot_no']) . '</span>' : '' ?></td><td><?= e(label_of($i['item_type'])) ?></td><td class="r"><?= e(qty($i['quantity'])) ?></td><td class="r"><?= e(money($i['unit_price'], false)) ?></td><td class="r"><?= e(money($i['line_total'], false)) ?></td></tr><?php endforeach; ?>
 </tbody></table>
 <table class="sum">
   <tr class="total"><td>Total</td><td class="r"><?= e(money($purchase['total_amount'])) ?></td></tr>

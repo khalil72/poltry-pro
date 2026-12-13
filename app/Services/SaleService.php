@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Core\Activity;
 use App\Core\Auth;
+use App\Core\Tenant;
 use App\Core\BusinessRuleException;
 use App\Core\Database as DB;
 use App\Core\Validator;
@@ -16,6 +17,7 @@ class SaleService
             'discount' => 'numeric|min:0', 'tax_rate' => 'numeric|min:0', 'notes' => 'max:500',
         ]);
         Auth::assertFarm((int) $h['farm_id']);
+        Tenant::assertOwns('customers', (int) $h['customer_id'], 'a customer');
         $items = self::normalizeLines($lines, (int) $h['farm_id']);
         $subtotal = round(array_sum(array_column($items, 'line_total')), 2);
         $discount = round((float) $h['discount'], 2);
@@ -36,7 +38,7 @@ class SaleService
                 DB::update('sales', $row, $id);
                 DB::query('DELETE FROM sale_items WHERE sale_id=?', [$id]);
             } else {
-                $id = DB::insert('sales', [...$row, 'invoice_no' => 'TMP' . bin2hex(random_bytes(6)), 'created_by' => Auth::id()]);
+                $id = DB::insert('sales', [...$row, 'organisation_id' => Tenant::id(), 'invoice_no' => 'TMP' . bin2hex(random_bytes(6)), 'created_by' => Auth::id()]);
                 DB::update('sales', ['invoice_no' => 'INV-' . date('Y', strtotime($row['sale_date'])) . '-' . str_pad((string) $id, 5, '0', STR_PAD_LEFT)], $id);
             }
             foreach ($items as $it) {
@@ -91,7 +93,7 @@ class SaleService
                     $it['description'] = 'Fresh eggs' . ($b ? " ({$b['batch_code']})" : '');
                     break;
                 case 'feed':
-                    $f = DB::one('SELECT id, name FROM feed_products WHERE id=? AND deleted_at IS NULL', [(int) $ref]);
+                    $f = DB::one('SELECT id, name FROM feed_products WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [(int) $ref, Tenant::id()]);
                     if (!$f) {
                         throw new BusinessRuleException("Line $n: choose a feed product.");
                     }
@@ -99,7 +101,7 @@ class SaleService
                     $it['description'] = "{$f['name']} (kg)";
                     break;
                 case 'product':
-                    $p = DB::one('SELECT id, name FROM products WHERE id=? AND deleted_at IS NULL', [(int) $ref]);
+                    $p = DB::one('SELECT id, name FROM products WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [(int) $ref, Tenant::id()]);
                     if (!$p) {
                         throw new BusinessRuleException("Line $n: choose a product.");
                     }

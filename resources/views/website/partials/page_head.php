@@ -1,6 +1,7 @@
-<section class="page-hero" style="background-image:linear-gradient(rgba(13,42,32,.78),rgba(13,42,32,.78)),url('<?= e(asset($image ?? 'images/site/hens-field.jpg')) ?>')">
+<section class="page-head">
   <div class="container-xl">
+    <?php if (!empty($eyebrow)): ?><p class="eyebrow"><?= e($eyebrow) ?></p><?php endif; ?>
     <h1><?= e($title) ?></h1>
-    <?php if (!empty($lead)): ?><p><?= e($lead) ?></p><?php endif; ?>
+    <?php if (!empty($lead)): ?><p class="lead-text"><?= e($lead) ?></p><?php endif; ?>
   </div>
 </section>

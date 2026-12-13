@@ -261,6 +261,39 @@ class OperationsService
         });
     }
 
+    // ------------------------------------------------------------------ Weights
+    public static function recordWeight(array $d): int
+    {
+        return DB::transaction(function () use ($d) {
+            $f = self::flock($d['flock'], $d['record_date']);
+            $avg = (float) $d['avg_weight_g'];
+            $min = ($d['min_weight_g'] ?? '') !== '' && $d['min_weight_g'] !== null ? (float) $d['min_weight_g'] : null;
+            $max = ($d['max_weight_g'] ?? '') !== '' && $d['max_weight_g'] !== null ? (float) $d['max_weight_g'] : null;
+            if (($min !== null && $min > $avg) || ($max !== null && $max < $avg)) {
+                throw new BusinessRuleException(__('The average weight must lie between the lightest and heaviest bird.'));
+            }
+            if ((int) $d['sample_size'] > (int) $f['quantity']) {
+                throw new BusinessRuleException(__('The sample cannot be larger than the :n birds in this flock.', ['n' => num($f['quantity'])]));
+            }
+            $id = DB::insert('weight_records', [
+                'record_date' => $d['record_date'], 'farm_id' => $f['farm_id'], 'shed_id' => $f['shed_id'], 'batch_id' => $f['batch_id'],
+                'sample_size' => (int) $d['sample_size'], 'avg_weight_g' => $avg, 'min_weight_g' => $min, 'max_weight_g' => $max,
+                'uniformity_pct' => ($d['uniformity_pct'] ?? '') !== '' ? $d['uniformity_pct'] : null, 'notes' => $d['notes'] ?? null, 'created_by' => Auth::id(),
+            ]);
+            Activity::log('create', 'weight', $id, "{$f['batch_code']}: {$avg} g");
+            return $id;
+        });
+    }
+
+    public static function cancelWeight(int $id, ?string $reason = null): void
+    {
+        DB::transaction(function () use ($id, $reason) {
+            self::lockPosted('weight_records', $id);
+            DB::update('weight_records', ['status' => 'cancelled'], $id);
+            Activity::log('cancel', 'weight', $id, $reason);
+        });
+    }
+
     private static function lockPosted(string $table, int $id): array
     {
         $r = DB::one("SELECT * FROM `$table` WHERE id=? FOR UPDATE", [$id]);

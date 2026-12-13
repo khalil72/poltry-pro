@@ -5,9 +5,12 @@ use App\Controllers\Admin\DashboardController;
 use App\Controllers\Admin\DocumentController;
 use App\Controllers\Admin\FinanceController;
 use App\Controllers\Admin\OperationsController;
+use App\Controllers\Admin\OrganisationController;
 use App\Controllers\Admin\ReportController;
 use App\Controllers\Admin\RoleController;
+use App\Controllers\Admin\PlatformController;
 use App\Controllers\Admin\SettingsController;
+use App\Controllers\Admin\SubmissionController;
 
 // Public entry points to the admin area
 $router->get('/admin/login', [AuthController::class, 'showLogin']);
@@ -64,8 +67,30 @@ $router->admin('/admin', function ($r) {
 
     $r->get('/website', [SettingsController::class, 'website'], 'cms.view');
     $r->post('/website', [SettingsController::class, 'saveWebsite'], 'cms.manage');
-    $r->get('/settings', [SettingsController::class, 'system'], 'settings.view');
-    $r->post('/settings', [SettingsController::class, 'saveSystem'], 'settings.manage');
+    $r->get('/settings', fn () => redirect('admin/organisation'), 'settings.view');
+    $r->get('/organisation', [OrganisationController::class, 'settings'], 'settings.view');
+    $r->post('/organisation', [OrganisationController::class, 'save'], 'settings.manage');
+    $r->post('/organisation/switch', [OrganisationController::class, 'switch'], 'organisations.view');
+    $r->post('/locale', [AuthController::class, 'setLocale'], 'auth');
+
+    // Platform (Super Admin only): feature switches, live demo account, backups
+    $r->get('/platform', [PlatformController::class, 'index'], 'platform.manage');
+    $r->post('/platform/features', [PlatformController::class, 'saveFeatures'], 'platform.manage');
+    $r->post('/platform/demo', [PlatformController::class, 'demo'], 'platform.manage');
+    $r->post('/platform/backups', [PlatformController::class, 'backup'], 'platform.manage');
+    $r->get('/platform/backups/{name}', [PlatformController::class, 'download'], 'platform.manage');
+    $r->post('/platform/backups/{name}/delete', [PlatformController::class, 'deleteBackup'], 'platform.manage');
+
+    // Website form submissions (Super Admin only; nothing is emailed)
+    $r->get('/messages', fn () => redirect('admin/contact-messages'), 'submissions.view');
+    foreach (['demo-requests', 'contact-messages'] as $sub) {
+        $s = fn () => new SubmissionController();
+        $r->get("/$sub", fn () => $s()->index($sub), 'submissions.view');
+        $r->get("/$sub/export", fn () => $s()->export($sub), 'submissions.view');
+        $r->get("/$sub/{id}", fn ($id) => $s()->show($sub, $id), 'submissions.view');
+        $r->post("/$sub/{id}", fn ($id) => $s()->update($sub, $id), 'submissions.manage');
+        $r->post("/$sub/{id}/delete", fn ($id) => $s()->destroy($sub, $id), 'submissions.manage');
+    }
 
     // Generic modules. Viewing needs <perm>.view, anything that writes needs <perm>.manage.
     foreach (config('resources') as $slug => $res) {

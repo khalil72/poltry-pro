@@ -13,4 +13,10 @@ return [
     'mail_driver'          => env('MAIL_DRIVER', env('APP_ENV', 'production') === 'production' ? 'mail' : 'log'),
     'mail_from'            => env('MAIL_FROM', 'no-reply@localhost'),
     'password_reset_minutes' => 60,
+    'contact_email'        => env('CONTACT_EMAIL', ''),
+    'company_legal_name'   => env('COMPANY_LEGAL_NAME', ''),
+    'company_address'      => env('COMPANY_ADDRESS', ''),
+    'translate_key'        => env('GOOGLE_TRANSLATE_API_KEY', ''),
+    'translate_daily'      => (int) env('TRANSLATE_DAILY_CHAR_LIMIT', '50000'),
+    'translate_ip_daily'   => (int) env('TRANSLATE_IP_DAILY_CHAR_LIMIT', '10000'),
 ];

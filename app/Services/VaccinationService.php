@@ -12,7 +12,7 @@ class VaccinationService
     public static function scheduleForBatch(int $batchId): void
     {
         $b = DB::one('SELECT * FROM batches WHERE id=?', [$batchId]);
-        $plans = DB::all("SELECT * FROM vaccinations WHERE deleted_at IS NULL AND (batch_type='all' OR batch_type=?)", [$b['batch_type']]);
+        $plans = DB::all("SELECT * FROM vaccinations WHERE deleted_at IS NULL AND (batch_type='all' OR batch_type=?) AND organisation_id=(SELECT organisation_id FROM farms WHERE id=?)", [$b['batch_type'], $b['farm_id']]);
         foreach ($plans as $v) {
             $offset = (int) $v['age_days'] - (int) $b['age_at_purchase_days'];
             if ($offset < 0) {

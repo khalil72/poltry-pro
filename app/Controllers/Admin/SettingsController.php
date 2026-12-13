@@ -11,36 +11,27 @@ class SettingsController extends AdminController
 {
     public const WEBSITE = [
         'Brand' => [
-            'company_name' => ['Company name', 'text'], 'company_tagline' => ['Tagline', 'text'], 'logo' => ['Logo', 'image'], 'favicon' => ['Browser icon', 'image'],
-        ],
-        'Hero' => [
-            'hero_title' => ['Headline', 'text'], 'hero_text' => ['Supporting text', 'textarea'], 'hero_image' => ['Background image', 'image'],
-            'hero_cta_primary' => ['First button', 'text'], 'hero_cta_secondary' => ['Second button', 'text'],
-        ],
-        'About' => [
-            'about_title' => ['Heading', 'text'], 'about_intro' => ['Introduction', 'textarea'], 'about_history' => ['Company history', 'textarea'], 'about_mission' => ['Mission', 'textarea'],
-            'about_vision' => ['Vision', 'textarea'], 'about_standards' => ['Farming standards', 'textarea'], 'about_quality' => ['Quality assurance', 'textarea'], 'about_image' => ['Image', 'image'],
-        ],
-        'Statistics' => [
-            'stat_birds' => ['Total birds', 'number'], 'stat_farms' => ['Total farms', 'number'], 'stat_customers' => ['Total customers', 'number'], 'stat_years' => ['Years of experience', 'number'],
-        ],
-        'Contact' => [
-            'contact_email' => ['Business email', 'text'], 'contact_phone' => ['Phone', 'text'], 'contact_whatsapp' => ['WhatsApp number', 'text', 'Digits with country code, such as 923001234567.'],
-            'contact_address' => ['Farm address', 'textarea'], 'contact_map_embed' => ['Google Maps link', 'text', 'The src address from Google Maps > Share > Embed a map.'],
-        ],
-        'Social' => [
-            'social_facebook' => ['Facebook', 'text'], 'social_instagram' => ['Instagram', 'text'], 'social_youtube' => ['YouTube', 'text'], 'social_linkedin' => ['LinkedIn', 'text'],
+            'company_name' => ['Website name', 'text'], 'company_tagline' => ['Tagline', 'text'], 'public_email' => ['Public contact email', 'text', 'Shown on the contact page and in the footer. Forms never send email; submissions are stored in the admin.'], 'logo' => ['Logo symbol (replaces the built-in one)', 'image'], 'favicon' => ['Browser icon', 'image'],
         ],
         'SEO' => [
-            'seo_title' => ['Site title', 'text'], 'seo_description' => ['Site description', 'textarea'], 'seo_keywords' => ['Keywords', 'text'],
+            'seo_title' => ['Default page title', 'text'], 'seo_description' => ['Default description', 'textarea'],
+            'google_site_verification' => ['Google Search Console verification code', 'text', 'Only the content value of the HTML tag Google gives you.'],
         ],
-        'Footer' => [
-            'footer_about' => ['Company introduction', 'textarea'], 'footer_copyright' => ['Copyright line', 'text'],
+        'Social' => [
+            'social_facebook' => ['Facebook', 'text'], 'social_instagram' => ['Instagram', 'text'], 'social_youtube' => ['YouTube', 'text'], 'social_linkedin' => ['LinkedIn', 'text'], 'social_x' => ['X (Twitter)', 'text'],
         ],
-        'Homepage sections' => [
-            'show_about' => ['About', 'toggle'], 'show_products' => ['Products', 'toggle'], 'show_services' => ['Services', 'toggle'], 'show_facilities' => ['Facilities', 'toggle'],
-            'show_why' => ['Why choose us', 'toggle'], 'show_process' => ['Farming process', 'toggle'], 'show_stats' => ['Statistics', 'toggle'], 'show_gallery' => ['Gallery', 'toggle'],
-            'show_testimonials' => ['Testimonials', 'toggle'], 'show_blog' => ['Blog', 'toggle'], 'show_contact' => ['Contact', 'toggle'],
+        'Advertising' => [
+            'adsense_enabled' => ['Show Google AdSense ads on the guides', 'toggle'],
+            'adsense_client' => ['AdSense publisher ID', 'text', 'From your AdSense account, for example ca-pub-1234567890123456. Ads and ads.txt stay off until a real ID is entered.'],
+            'adsense_slot_article' => ['Ad unit ID: inside guides', 'text'], 'adsense_slot_article_end' => ['Ad unit ID: end of guides', 'text'], 'adsense_slot_listing' => ['Ad unit ID: guide lists', 'text'],
+            'ads_txt_extra' => ['Extra ads.txt lines', 'textarea', 'Only lines given to you by an ad network.'],
+        ],
+        'Pricing' => [
+            'price_currency' => ['Price currency', 'text', 'GBP, SAR, AED, PKR or USD.'], 'price_starter' => ['Starter price per month', 'number', 'Leave blank to show "Price on request".'],
+            'price_professional' => ['Professional price per month', 'number'], 'price_enterprise' => ['Enterprise price per month', 'number'],
+        ],
+        'Content' => [
+            'editorial_name' => ['Byline on guides', 'text'], 'show_testimonials' => ['Show published testimonials on the homepage', 'toggle'],
         ],
     ];
 
@@ -101,6 +92,10 @@ class SettingsController extends AdminController
                     }
                 } elseif ($type === 'toggle') {
                     $value = isset($_POST[$key]) ? '1' : '0';
+                    if ($key === 'adsense_enabled' && $value === '1' && !preg_match('/^ca-pub-\d{16}$/', trim((string) ($_POST['adsense_client'] ?? '')))) {
+                        $errors[$key] = __('Enter your real AdSense publisher ID before switching ads on.');
+                        $value = '0';
+                    }
                 } else {
                     $value = trim((string) ($_POST[$key] ?? ''));
                     if ($type === 'number' && $value !== '' && !is_numeric($value)) {
@@ -108,8 +103,24 @@ class SettingsController extends AdminController
                         continue;
                     }
                     if ($value !== '' && (str_starts_with($key, 'social_') || $key === 'contact_map_embed') && !preg_match('#^https://#i', $value)) {
-                        $errors[$key] = "{$def[0]} must be a link starting with https://.";
+                        $errors[$key] = __(':field must be a link starting with https://.', ['field' => __($def[0])]);
                         continue;
+                    }
+                    $bad = match (true) {
+                        $value === '' => false,
+                        $key === 'adsense_client' => !preg_match('/^ca-pub-\d{16}$/', $value),
+                        str_starts_with($key, 'adsense_slot_') => !preg_match('/^\d{6,20}$/', $value),
+                        $key === 'google_site_verification' => !preg_match('/^[A-Za-z0-9_-]{10,100}$/', $value),
+                        $key === 'price_currency' => !in_array(strtoupper($value), ['GBP', 'SAR', 'AED', 'PKR', 'USD'], true),
+                        $key === 'ads_txt_extra' => (bool) array_filter(preg_split('/\R/u', $value), fn ($l) => trim($l) !== '' && !str_starts_with(trim($l), '#') && !preg_match('/^[a-z0-9.-]+\.[a-z]{2,},\s*[A-Za-z0-9_-]+,\s*(DIRECT|RESELLER)(,\s*[A-Za-z0-9]+)?$/i', trim($l))),
+                        default => false,
+                    };
+                    if ($bad) {
+                        $errors[$key] = __(':field is not in the expected format.', ['field' => __($def[0])]);
+                        continue;
+                    }
+                    if ($key === 'price_currency') {
+                        $value = strtoupper($value);
                     }
                 }
                 DB::query('INSERT INTO website_settings (setting_key, setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)', [$key, $value]);

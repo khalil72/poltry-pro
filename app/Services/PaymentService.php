@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Core\Activity;
 use App\Core\Auth;
+use App\Core\Tenant;
 use App\Core\BusinessRuleException;
 use App\Core\Database as DB;
 
@@ -28,6 +29,9 @@ class PaymentService
             if (!$doc || $doc['status'] !== $cfg['live']) {
                 throw new BusinessRuleException('Payments can only be recorded against a confirmed document.');
             }
+            if ((int) $doc['organisation_id'] !== Tenant::id()) {
+                throw new BusinessRuleException(__('That document was not found.'));
+            }
             if ($doc['farm_id'] !== null) {
                 Auth::assertFarm((int) $doc['farm_id']);
             }
@@ -35,12 +39,12 @@ class PaymentService
             if ($amount > $due) {
                 throw new BusinessRuleException('Only ' . money($due) . ' is outstanding on this document.');
             }
-            $account = DB::one("SELECT id FROM accounts WHERE id=? AND status='active' AND deleted_at IS NULL", [$d['account_id']]);
+            $account = DB::one("SELECT id FROM accounts WHERE id=? AND status='active' AND deleted_at IS NULL AND organisation_id=?", [$d['account_id'], Tenant::id()]);
             if (!$account) {
                 throw new BusinessRuleException('Choose an active account.');
             }
             $id = DB::insert('payments', [
-                'payment_no' => 'TMP' . bin2hex(random_bytes(6)), 'direction' => $cfg['direction'],
+                'organisation_id' => Tenant::id(), 'payment_no' => 'TMP' . bin2hex(random_bytes(6)), 'direction' => $cfg['direction'],
                 'party_type' => match ($d['doc_type']) { 'sale' => 'customer', 'purchase' => 'supplier', default => 'other' },
                 'customer_id' => $doc['customer_id'] ?? null, 'supplier_id' => $doc['supplier_id'] ?? null,
                 'sale_id' => $d['doc_type'] === 'sale' ? $docId : null, 'purchase_id' => $d['doc_type'] === 'purchase' ? $docId : null,
@@ -70,6 +74,9 @@ class PaymentService
             }
             if ($p['status'] !== 'posted') {
                 throw new BusinessRuleException('This payment is already voided.');
+            }
+            if ((int) $p['organisation_id'] !== Tenant::id()) {
+                throw new BusinessRuleException(__('Payment not found.'));
             }
             if ($p['farm_id'] !== null) {
                 Auth::assertFarm((int) $p['farm_id']);

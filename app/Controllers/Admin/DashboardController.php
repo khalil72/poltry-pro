@@ -30,13 +30,13 @@ class DashboardController extends AdminController
     public function index(): void
     {
         [$from, $to] = $this->range();
-        $this->view('admin/dashboard/index', ['title' => 'Dashboard', 'from' => $from, 'to' => $to, 'scripts' => ['vendor/chart/chart.umd.js', 'js/dashboard.js']]);
+        $this->view('admin/dashboard/index', ['title' => __('Dashboard'), 'from' => $from, 'to' => $to, 'scripts' => ['vendor/chart/chart.umd.js', 'js/dashboard.js']]);
     }
 
     public function data(): void
     {
         [$from, $to] = $this->range();
         $farm = $this->farm();
-        json_out(['ok' => true, 'stats' => DashboardService::stats($farm, $from, $to), 'charts' => DashboardService::charts($farm, $from, $to), 'currency' => currency()]);
+        json_out(['ok' => true, 'stats' => DashboardService::stats($farm, $from, $to), 'charts' => \App\Services\Features::enabled('dashboard_charts') ? DashboardService::charts($farm, $from, $to) : null, 'currency' => currency()]);
     }
 }

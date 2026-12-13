@@ -41,8 +41,9 @@ $block = fn (string $type, string $title, string $singular, string $icon) => [
 return [
     // ---------------------------------------------------------------- Farm structure
     'farms' => [
-        'title' => 'Farms', 'singular' => 'Farm', 'icon' => 'bi-buildings', 'perm' => 'farms', 'table' => 'farms', 'soft' => true,
+        'title' => 'Farms', 'singular' => 'Farm', 'icon' => 'bi-buildings', 'perm' => 'farms', 'table' => 'farms', 'org_column' => 't.organisation_id', 'soft' => true,
         'farm_column' => 't.id', 'search' => ['t.name', 't.code', 't.location', 't.manager_name'], 'filters' => [$statusF(['active', 'inactive'])],
+        'before_save' => [Hooks::class, 'farmBeforeSave'],
         'select' => 't.*, (SELECT COUNT(*) FROM sheds s WHERE s.farm_id=t.id AND s.deleted_at IS NULL) shed_count, (SELECT COALESCE(SUM(i.quantity),0) FROM bird_inventory i WHERE i.farm_id=t.id) bird_count',
         'columns' => [
             ['key' => 'code', 'label' => 'Code', 'sort' => 't.code'],
@@ -251,10 +252,40 @@ return [
         'toolbar' => [['label' => 'Reasons', 'icon' => 'bi-tags', 'url' => 'admin/mortality-reasons', 'perm' => 'mortality.manage']],
     ],
     'mortality-reasons' => [
-        'title' => 'Mortality reasons', 'singular' => 'Reason', 'icon' => 'bi-tags', 'perm' => 'mortality', 'table' => 'mortality_reasons', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.name',
+        'title' => 'Mortality reasons', 'singular' => 'Reason', 'icon' => 'bi-tags', 'perm' => 'mortality', 'table' => 'mortality_reasons', 'org_column' => 't.organisation_id', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.name',
         'columns' => [['key' => 'name', 'label' => 'Reason']],
         'fields' => [['name' => 'name', 'label' => 'Reason', 'rules' => 'required|max:120', 'unique' => true]],
         'delete_check' => [['mortality_records', 'reason_id', 'mortality records', false]],
+    ],
+
+    // ---------------------------------------------------------------- Weights
+    'weight-records' => [
+        'title' => 'Weight records', 'singular' => 'Weight record', 'icon' => 'bi-speedometer', 'perm' => 'weights', 'table' => 'weight_records', 'no_edit' => true, 'no_delete' => true,
+        'select' => 't.*, b.batch_code, b.batch_type, s.name shed_name, f.name farm_name, DATEDIFF(t.record_date, b.purchase_date)+b.age_at_purchase_days age_days',
+        'joins' => 'JOIN batches b ON b.id=t.batch_id JOIN sheds s ON s.id=t.shed_id JOIN farms f ON f.id=t.farm_id',
+        'farm_column' => 't.farm_id', 'search' => ['b.batch_code', 's.name', 't.notes'], 'order' => 't.record_date DESC, t.id DESC',
+        'filters' => [$farmF(), ['name' => 'batch_id', 'label' => 'Batch', 'column' => 't.batch_id', 'lookup' => 'batches_all'], $fromF('t.record_date'), $toF('t.record_date')],
+        'note' => 'Weigh a random sample of birds from across the shed. Uniformity is the share of the sample within 10% of the average.',
+        'columns' => [
+            ['key' => 'record_date', 'label' => 'Date', 'type' => 'date', 'sort' => 't.record_date'],
+            ['key' => 'farm_name', 'label' => 'Farm'], ['key' => 'shed_name', 'label' => 'Shed'], ['key' => 'batch_code', 'label' => 'Batch'],
+            ['key' => 'age_days', 'label' => 'Age (days)', 'type' => 'number'],
+            ['key' => 'sample_size', 'label' => 'Birds weighed', 'type' => 'number'],
+            ['key' => 'avg_weight_g', 'label' => 'Average (g)', 'type' => 'number', 'strong' => true, 'sort' => 't.avg_weight_g'],
+            ['key' => 'uniformity_pct', 'label' => 'Uniformity %', 'type' => 'decimal'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
+        ],
+        'fields' => [
+            ['name' => 'flock', 'label' => 'Flock', 'type' => 'select', 'lookup' => 'flocks', 'rules' => 'required'],
+            ['name' => 'record_date', 'label' => 'Date', 'type' => 'date', 'rules' => 'required|date', 'default' => 'today'],
+            ['name' => 'sample_size', 'label' => 'Birds weighed', 'type' => 'number', 'rules' => 'required|int|gt:0'],
+            ['name' => 'avg_weight_g', 'label' => 'Average weight (g)', 'type' => 'number', 'step' => '0.1', 'rules' => 'required|numeric|gt:0'],
+            ['name' => 'min_weight_g', 'label' => 'Lightest bird (g)', 'type' => 'number', 'step' => '0.1', 'rules' => 'numeric|gt:0'],
+            ['name' => 'max_weight_g', 'label' => 'Heaviest bird (g)', 'type' => 'number', 'step' => '0.1', 'rules' => 'numeric|gt:0'],
+            ['name' => 'uniformity_pct', 'label' => 'Uniformity (%)', 'type' => 'number', 'step' => '0.01', 'rules' => 'numeric|min:0', 'help' => 'Optional.'],
+            ['name' => 'notes', 'label' => 'Notes', 'rules' => 'max:255', 'wide' => true],
+        ],
+        'store' => [Ops::class, 'recordWeight'], 'cancel' => [Ops::class, 'cancelWeight'],
     ],
 
     // ---------------------------------------------------------------- Feed
@@ -318,7 +349,7 @@ return [
         'store' => [Ops::class, 'recordFeed'], 'cancel' => [Ops::class, 'cancelFeed'],
     ],
     'feed-products' => [
-        'title' => 'Feed products', 'singular' => 'Feed product', 'icon' => 'bi-bag', 'perm' => 'feed', 'table' => 'feed_products', 'soft' => true, 'hide_nav' => true,
+        'title' => 'Feed products', 'singular' => 'Feed product', 'icon' => 'bi-bag', 'perm' => 'feed', 'table' => 'feed_products', 'org_column' => 't.organisation_id', 'soft' => true, 'hide_nav' => true,
         'select' => 't.*, c.name category_name, s.name supplier_name, u.symbol unit_symbol', 'joins' => 'JOIN feed_categories c ON c.id=t.category_id LEFT JOIN suppliers s ON s.id=t.supplier_id JOIN units u ON u.id=t.default_unit_id', 'search' => ['t.name', 't.sku'], 'order' => 't.name',
         'columns' => [
             ['key' => 'name', 'label' => 'Product', 'sort' => 't.name'],
@@ -343,13 +374,13 @@ return [
         'delete_check' => [['feed_inventory', 'feed_product_id', 'stock records', false]],
     ],
     'feed-categories' => [
-        'title' => 'Feed categories', 'singular' => 'Category', 'icon' => 'bi-tags', 'perm' => 'feed', 'table' => 'feed_categories', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.name',
+        'title' => 'Feed categories', 'singular' => 'Category', 'icon' => 'bi-tags', 'perm' => 'feed', 'table' => 'feed_categories', 'org_column' => 't.organisation_id', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.name',
         'columns' => [['key' => 'name', 'label' => 'Category'], ['key' => 'description', 'label' => 'Description']],
         'fields' => [['name' => 'name', 'label' => 'Name', 'rules' => 'required|max:120', 'unique' => true], ['name' => 'description', 'label' => 'Description', 'rules' => 'max:255']],
         'delete_check' => [['feed_products', 'category_id', 'feed products', true]],
     ],
     'units' => [
-        'title' => 'Units', 'singular' => 'Unit', 'icon' => 'bi-rulers', 'perm' => 'feed', 'table' => 'units', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name', 't.symbol'], 'order' => 't.kg_factor',
+        'title' => 'Units', 'singular' => 'Unit', 'icon' => 'bi-rulers', 'perm' => 'feed', 'table' => 'units', 'org_column' => 't.organisation_id', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name', 't.symbol'], 'order' => 't.kg_factor',
         'columns' => [['key' => 'name', 'label' => 'Unit'], ['key' => 'symbol', 'label' => 'Symbol'], ['key' => 'kg_factor', 'label' => 'Kilograms per unit', 'type' => 'decimal']],
         'fields' => [
             ['name' => 'name', 'label' => 'Name', 'rules' => 'required|max:60'],
@@ -423,7 +454,7 @@ return [
 
     // ---------------------------------------------------------------- Medicine & vaccination
     'medicines' => [
-        'title' => 'Medicines', 'singular' => 'Medicine', 'icon' => 'bi-capsule', 'perm' => 'medicines', 'table' => 'medicines', 'soft' => true,
+        'title' => 'Medicines', 'singular' => 'Medicine', 'icon' => 'bi-capsule', 'perm' => 'medicines', 'table' => 'medicines', 'org_column' => 't.organisation_id', 'soft' => true,
         'select' => 't.*, c.name category_name, s.name supplier_name, (SELECT COALESCE(SUM(l.quantity),0) FROM medicine_lots l WHERE l.medicine_id=t.id AND (l.expiry_date IS NULL OR l.expiry_date>=CURDATE())) usable_stock',
         'joins' => 'JOIN medicine_categories c ON c.id=t.category_id LEFT JOIN suppliers s ON s.id=t.supplier_id', 'search' => ['t.name', 'c.name'], 'order' => 't.name',
         'toolbar' => [['label' => 'Stock by lot', 'icon' => 'bi-boxes', 'url' => 'admin/medicine-stock', 'perm' => 'medicines.view'], ['label' => 'Categories', 'icon' => 'bi-tags', 'url' => 'admin/medicine-categories', 'perm' => 'medicines.view']],
@@ -458,7 +489,7 @@ return [
         'fields' => [],
     ],
     'medicine-categories' => [
-        'title' => 'Medicine categories', 'singular' => 'Category', 'icon' => 'bi-tags', 'perm' => 'medicines', 'table' => 'medicine_categories', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.name',
+        'title' => 'Medicine categories', 'singular' => 'Category', 'icon' => 'bi-tags', 'perm' => 'medicines', 'table' => 'medicine_categories', 'org_column' => 't.organisation_id', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.name',
         'columns' => [['key' => 'name', 'label' => 'Category']],
         'fields' => [['name' => 'name', 'label' => 'Name', 'rules' => 'required|max:120', 'unique' => true]],
         'delete_check' => [['medicines', 'category_id', 'medicines', true]],
@@ -486,7 +517,7 @@ return [
         'store' => [Ops::class, 'recordMedicine'], 'cancel' => [Ops::class, 'cancelMedicine'],
     ],
     'vaccinations' => [
-        'title' => 'Vaccination programme', 'singular' => 'Vaccination', 'icon' => 'bi-journal-medical', 'perm' => 'vaccinations', 'table' => 'vaccinations', 'soft' => true, 'hide_nav' => true,
+        'title' => 'Vaccination programme', 'singular' => 'Vaccination', 'icon' => 'bi-journal-medical', 'perm' => 'vaccinations', 'table' => 'vaccinations', 'org_column' => 't.organisation_id', 'soft' => true, 'hide_nav' => true,
         'select' => 't.*, m.name medicine_name', 'joins' => 'LEFT JOIN medicines m ON m.id=t.medicine_id', 'search' => ['t.name', 't.disease'], 'order' => 't.age_days',
         'note' => 'New batches get these vaccinations scheduled automatically, based on the bird age below.',
         'columns' => [
@@ -531,7 +562,7 @@ return [
 
     // ---------------------------------------------------------------- Business
     'purchases' => [
-        'title' => 'Purchases', 'singular' => 'Purchase', 'icon' => 'bi-cart-plus', 'perm' => 'purchases', 'table' => 'purchases', 'no_edit' => true, 'no_delete' => true, 'custom_form' => true,
+        'title' => 'Purchases', 'singular' => 'Purchase', 'icon' => 'bi-cart-plus', 'perm' => 'purchases', 'table' => 'purchases', 'org_column' => 't.organisation_id', 'no_edit' => true, 'no_delete' => true, 'custom_form' => true,
         'select' => 't.*, s.name supplier_name, f.name farm_name, (t.total_amount-t.paid_amount) balance', 'joins' => 'JOIN suppliers s ON s.id=t.supplier_id JOIN farms f ON f.id=t.farm_id',
         'farm_column' => 't.farm_id', 'search' => ['t.purchase_no', 't.supplier_invoice_no', 's.name'], 'order' => 't.purchase_date DESC, t.id DESC',
         'filters' => [$farmF(), ['name' => 'supplier_id', 'label' => 'Supplier', 'column' => 't.supplier_id', 'lookup' => 'suppliers'], $statusF(['draft', 'confirmed', 'cancelled']), ['name' => 'pay', 'label' => 'Payment', 'column' => 't.payment_status', 'options' => ['unpaid' => 'Unpaid', 'partial' => 'Partial', 'paid' => 'Paid']], $fromF('t.purchase_date'), $toF('t.purchase_date')],
@@ -546,7 +577,7 @@ return [
         'fields' => [], 'cancel' => [PurchaseService::class, 'cancel'], 'cancel_when' => fn ($r) => $r['status'] !== 'cancelled',
     ],
     'sales' => [
-        'title' => 'Sales', 'singular' => 'Invoice', 'icon' => 'bi-receipt', 'perm' => 'sales', 'table' => 'sales', 'no_edit' => true, 'no_delete' => true, 'custom_form' => true,
+        'title' => 'Sales', 'singular' => 'Invoice', 'icon' => 'bi-receipt', 'perm' => 'sales', 'table' => 'sales', 'org_column' => 't.organisation_id', 'no_edit' => true, 'no_delete' => true, 'custom_form' => true,
         'select' => 't.*, c.name customer_name, f.name farm_name, (t.grand_total-t.paid_amount) balance', 'joins' => 'JOIN customers c ON c.id=t.customer_id JOIN farms f ON f.id=t.farm_id',
         'farm_column' => 't.farm_id', 'search' => ['t.invoice_no', 'c.name', 'c.business_name'], 'order' => 't.sale_date DESC, t.id DESC',
         'filters' => [$farmF(), ['name' => 'customer_id', 'label' => 'Customer', 'column' => 't.customer_id', 'lookup' => 'customers'], $statusF(['draft', 'confirmed', 'cancelled']), ['name' => 'pay', 'label' => 'Payment', 'column' => 't.payment_status', 'options' => ['unpaid' => 'Unpaid', 'partial' => 'Partial', 'paid' => 'Paid']], $fromF('t.sale_date'), $toF('t.sale_date')],
@@ -561,7 +592,7 @@ return [
         'fields' => [], 'cancel' => [SaleService::class, 'cancel'], 'cancel_when' => fn ($r) => $r['status'] !== 'cancelled',
     ],
     'expenses' => [
-        'title' => 'Expenses', 'singular' => 'Expense', 'icon' => 'bi-wallet2', 'perm' => 'expenses', 'table' => 'expenses', 'no_edit' => true, 'no_delete' => true,
+        'title' => 'Expenses', 'singular' => 'Expense', 'icon' => 'bi-wallet2', 'perm' => 'expenses', 'table' => 'expenses', 'org_column' => 't.organisation_id', 'no_edit' => true, 'no_delete' => true,
         'select' => 't.*, c.name category_name, c.expense_type, f.name farm_name, b.batch_code, (t.amount-t.paid_amount) balance', 'joins' => 'JOIN expense_categories c ON c.id=t.category_id LEFT JOIN farms f ON f.id=t.farm_id LEFT JOIN batches b ON b.id=t.batch_id',
         'farm_column' => 't.farm_id', 'search' => ['t.description', 'c.name'], 'order' => 't.expense_date DESC, t.id DESC',
         'filters' => [$farmF(), ['name' => 'category_id', 'label' => 'Category', 'column' => 't.category_id', 'lookup' => 'expense_categories'], ['name' => 'batch_id', 'label' => 'Batch', 'column' => 't.batch_id', 'lookup' => 'batches_all'], $statusF(['posted', 'cancelled']), $fromF('t.expense_date'), $toF('t.expense_date')],
@@ -593,7 +624,7 @@ return [
         ],
     ],
     'expense-categories' => [
-        'title' => 'Expense categories', 'singular' => 'Category', 'icon' => 'bi-tags', 'perm' => 'expenses', 'table' => 'expense_categories', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.name',
+        'title' => 'Expense categories', 'singular' => 'Category', 'icon' => 'bi-tags', 'perm' => 'expenses', 'table' => 'expense_categories', 'org_column' => 't.organisation_id', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.name',
         'columns' => [['key' => 'name', 'label' => 'Category'], ['key' => 'expense_type', 'label' => 'Type', 'type' => 'label'], ['key' => 'description', 'label' => 'Use for']],
         'fields' => [
             ['name' => 'name', 'label' => 'Name', 'rules' => 'required|max:120', 'unique' => true],
@@ -603,7 +634,7 @@ return [
         'delete_check' => [['expenses', 'category_id', 'expenses', false]],
     ],
     'customers' => [
-        'title' => 'Customers', 'singular' => 'Customer', 'icon' => 'bi-people', 'perm' => 'customers', 'table' => 'customers', 'soft' => true,
+        'title' => 'Customers', 'singular' => 'Customer', 'icon' => 'bi-people', 'perm' => 'customers', 'table' => 'customers', 'org_column' => 't.organisation_id', 'soft' => true,
         'select' => "t.*, (SELECT COALESCE(SUM(x.grand_total-x.paid_amount),0) FROM sales x WHERE x.customer_id=t.id AND x.status='confirmed') outstanding", 'search' => ['t.name', 't.business_name', 't.phone', 't.email'], 'filters' => [$statusF(['active', 'inactive'])], 'order' => 't.name',
         'columns' => [
             ['key' => 'name', 'label' => 'Customer', 'link' => 'admin/customers/{id}', 'sort' => 't.name'], ['key' => 'business_name', 'label' => 'Business'],
@@ -621,7 +652,7 @@ return [
         'delete_check' => [['sales', 'customer_id', 'invoices', false]],
     ],
     'suppliers' => [
-        'title' => 'Suppliers', 'singular' => 'Supplier', 'icon' => 'bi-truck', 'perm' => 'suppliers', 'table' => 'suppliers', 'soft' => true,
+        'title' => 'Suppliers', 'singular' => 'Supplier', 'icon' => 'bi-truck', 'perm' => 'suppliers', 'table' => 'suppliers', 'org_column' => 't.organisation_id', 'soft' => true,
         'select' => "t.*, (SELECT COALESCE(SUM(x.total_amount-x.paid_amount),0) FROM purchases x WHERE x.supplier_id=t.id AND x.status='confirmed') outstanding", 'search' => ['t.name', 't.contact_number', 't.email', 't.supplied_products'], 'filters' => [$statusF(['active', 'inactive'])], 'order' => 't.name',
         'columns' => [
             ['key' => 'name', 'label' => 'Supplier', 'link' => 'admin/suppliers/{id}', 'sort' => 't.name'], ['key' => 'contact_number', 'label' => 'Contact'],
@@ -639,7 +670,7 @@ return [
         'delete_check' => [['purchases', 'supplier_id', 'purchases', false], ['batches', 'supplier_id', 'batches', true]],
     ],
     'employees' => [
-        'title' => 'Employees', 'singular' => 'Employee', 'icon' => 'bi-person-badge', 'perm' => 'employees', 'table' => 'employees', 'soft' => true,
+        'title' => 'Employees', 'singular' => 'Employee', 'icon' => 'bi-person-badge', 'perm' => 'employees', 'table' => 'employees', 'org_column' => 't.organisation_id', 'soft' => true,
         'select' => 't.*, f.name farm_name', 'joins' => 'LEFT JOIN farms f ON f.id=t.farm_id', 'farm_column' => 't.farm_id', 'search' => ['t.name', 't.employee_code', 't.designation', 't.phone'], 'filters' => [$farmF(), $statusF(['active', 'on_leave', 'resigned', 'terminated'])], 'order' => 't.name',
         'toolbar' => [['label' => 'Mark attendance', 'icon' => 'bi-calendar-check', 'url' => 'admin/attendance/mark', 'perm' => 'employees.manage'], ['label' => 'Attendance log', 'icon' => 'bi-calendar3', 'url' => 'admin/attendance', 'perm' => 'employees.view']],
         'columns' => [
@@ -663,7 +694,7 @@ return [
         'delete_check' => [['salaries', 'employee_id', 'salary records', false]],
     ],
     'attendance' => [
-        'title' => 'Attendance log', 'singular' => 'Attendance', 'icon' => 'bi-calendar3', 'perm' => 'employees', 'table' => 'attendance', 'readonly' => true, 'hide_nav' => true,
+        'title' => 'Attendance log', 'singular' => 'Attendance', 'icon' => 'bi-calendar3', 'perm' => 'employees', 'table' => 'attendance', 'org_column' => 'e.organisation_id', 'readonly' => true, 'hide_nav' => true,
         'select' => 't.*, e.name employee_name, e.employee_code, f.name farm_name', 'joins' => 'JOIN employees e ON e.id=t.employee_id LEFT JOIN farms f ON f.id=e.farm_id', 'farm_column' => 'e.farm_id', 'search' => ['e.name', 'e.employee_code'],
         'filters' => [$farmF('e.farm_id'), ['name' => 'employee_id', 'label' => 'Employee', 'column' => 't.employee_id', 'lookup' => 'employees'], $statusF(['present', 'absent', 'leave', 'half_day']), $fromF('t.attendance_date'), $toF('t.attendance_date')], 'order' => 't.attendance_date DESC, e.name',
         'toolbar' => [['label' => 'Mark attendance', 'icon' => 'bi-calendar-check', 'url' => 'admin/attendance/mark', 'perm' => 'employees.manage']],
@@ -671,7 +702,7 @@ return [
         'fields' => [],
     ],
     'salaries' => [
-        'title' => 'Salary payments', 'singular' => 'Salary payment', 'icon' => 'bi-cash-stack', 'perm' => 'salaries', 'table' => 'salaries', 'no_edit' => true, 'no_delete' => true,
+        'title' => 'Salary payments', 'singular' => 'Salary payment', 'icon' => 'bi-cash-stack', 'perm' => 'salaries', 'table' => 'salaries', 'org_column' => 't.organisation_id', 'no_edit' => true, 'no_delete' => true,
         'select' => 't.*, e.name employee_name, e.employee_code', 'joins' => 'JOIN employees e ON e.id=t.employee_id', 'search' => ['e.name', 'e.employee_code', 't.period'], 'order' => 't.period DESC, e.name',
         'filters' => [['name' => 'employee_id', 'label' => 'Employee', 'column' => 't.employee_id', 'lookup' => 'employees'], $statusF(['posted', 'cancelled'])],
         'columns' => [
@@ -695,7 +726,7 @@ return [
 
     // ---------------------------------------------------------------- Finance
     'accounts' => [
-        'title' => 'Cash & bank accounts', 'singular' => 'Account', 'icon' => 'bi-bank', 'perm' => 'accounts', 'table' => 'accounts', 'soft' => true,
+        'title' => 'Cash & bank accounts', 'singular' => 'Account', 'icon' => 'bi-bank', 'perm' => 'accounts', 'table' => 'accounts', 'org_column' => 't.organisation_id', 'soft' => true,
         'select' => "t.*, t.opening_balance + COALESCE((SELECT SUM(CASE WHEN x.entry_type IN ('receipt','transfer_in') THEN x.amount ELSE -x.amount END) FROM financial_transactions x WHERE x.account_id=t.id AND x.entry_type IN ('receipt','disbursement','transfer_in','transfer_out')),0) balance",
         'search' => ['t.name', 't.account_number'], 'order' => 't.name',
         'toolbar' => [['label' => 'Transfer between accounts', 'icon' => 'bi-arrow-left-right', 'url' => 'admin/account-transfers/create', 'perm' => 'accounts.manage'], ['label' => 'Transfers', 'icon' => 'bi-list-ul', 'url' => 'admin/account-transfers', 'perm' => 'accounts.view']],
@@ -714,7 +745,7 @@ return [
         'delete_check' => [['financial_transactions', 'account_id', 'transactions', false]],
     ],
     'account-transfers' => [
-        'title' => 'Account transfers', 'singular' => 'Transfer', 'icon' => 'bi-arrow-left-right', 'perm' => 'accounts', 'table' => 'account_transfers', 'no_edit' => true, 'no_delete' => true, 'hide_nav' => true,
+        'title' => 'Account transfers', 'singular' => 'Transfer', 'icon' => 'bi-arrow-left-right', 'perm' => 'accounts', 'table' => 'account_transfers', 'org_column' => 't.organisation_id', 'no_edit' => true, 'no_delete' => true, 'hide_nav' => true,
         'select' => 't.*, a.name from_name, b.name to_name', 'joins' => 'JOIN accounts a ON a.id=t.from_account_id JOIN accounts b ON b.id=t.to_account_id', 'order' => 't.transfer_date DESC, t.id DESC',
         'columns' => [['key' => 'transfer_date', 'label' => 'Date', 'type' => 'date'], ['key' => 'from_name', 'label' => 'From'], ['key' => 'to_name', 'label' => 'To'], ['key' => 'amount', 'label' => 'Amount', 'type' => 'money'], ['key' => 'notes', 'label' => 'Notes'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']],
         'fields' => [
@@ -727,7 +758,7 @@ return [
         'store' => [FinanceService::class, 'transferBetweenAccounts'], 'cancel' => [FinanceService::class, 'cancelTransfer'],
     ],
     'payments' => [
-        'title' => 'Payments', 'singular' => 'Payment', 'icon' => 'bi-credit-card', 'perm' => 'payments', 'table' => 'payments', 'readonly' => true,
+        'title' => 'Payments', 'singular' => 'Payment', 'icon' => 'bi-credit-card', 'perm' => 'payments', 'table' => 'payments', 'org_column' => 't.organisation_id', 'readonly' => true,
         'select' => "t.*, a.name account_name, COALESCE(c.name, s.name, 'Expense') party, COALESCE(sa.invoice_no, pu.purchase_no, ex.description) doc", 'joins' => 'JOIN accounts a ON a.id=t.account_id LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN suppliers s ON s.id=t.supplier_id LEFT JOIN sales sa ON sa.id=t.sale_id LEFT JOIN purchases pu ON pu.id=t.purchase_id LEFT JOIN expenses ex ON ex.id=t.expense_id',
         'farm_column' => 't.farm_id', 'search' => ['t.payment_no', 't.reference_no', 'c.name', 's.name', 'sa.invoice_no', 'pu.purchase_no'], 'order' => 't.payment_date DESC, t.id DESC',
         'filters' => [['name' => 'direction', 'label' => 'Direction', 'column' => 't.direction', 'options' => ['in' => 'Money in', 'out' => 'Money out']], ['name' => 'account_id', 'label' => 'Account', 'column' => 't.account_id', 'lookup' => 'accounts'], $statusF(['posted', 'voided']), $fromF('t.payment_date'), $toF('t.payment_date')],
@@ -740,8 +771,36 @@ return [
     ],
 
     // ---------------------------------------------------------------- Administration
+    'organisations' => [
+        'title' => 'Organisations', 'singular' => 'Organisation', 'icon' => 'bi-diagram-3', 'perm' => 'organisations', 'table' => 'organisations', 'soft' => true,
+        'select' => "t.*, (SELECT COUNT(*) FROM farms f WHERE f.organisation_id=t.id AND f.deleted_at IS NULL) farm_count, (SELECT COUNT(*) FROM users u WHERE u.organisation_id=t.id AND u.deleted_at IS NULL) user_count",
+        'search' => ['t.name', 't.slug'], 'order' => 't.name', 'filters' => [$statusF(['active', 'suspended'])],
+        'note' => 'Each organisation sees only its own farms, records and users. Use the organisation menu in the top bar to work inside one.',
+        'columns' => [
+            ['key' => 'name', 'label' => 'Organisation', 'sort' => 't.name'], ['key' => 'country', 'label' => 'Country'], ['key' => 'currency', 'label' => 'Currency'],
+            ['key' => 'farm_count', 'label' => 'Farms', 'type' => 'number'], ['key' => 'user_count', 'label' => 'Users', 'type' => 'number'],
+            ['key' => 'plan', 'label' => 'Plan', 'type' => 'label'], ['key' => 'subscription_status', 'label' => 'Subscription', 'type' => 'label'],
+            ['key' => 'created_at', 'label' => 'Created', 'type' => 'date'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
+        ],
+        'fields' => [
+            ['name' => 'name', 'label' => 'Organisation name', 'rules' => 'required|max:160'],
+            ['name' => 'slug', 'label' => 'Short name', 'type' => 'slug', 'source' => 'name', 'help' => 'Leave blank to create it from the name.'],
+            ['name' => 'country', 'label' => 'Country code', 'rules' => 'max:2', 'help' => 'Two letters, such as GB, SA, AE or PK.'],
+            ['name' => 'currency', 'label' => 'Accounting currency', 'type' => 'select', 'options' => App\Services\OrganisationService::CURRENCIES, 'rules' => 'required', 'default' => 'GBP'],
+            ['name' => 'locale', 'label' => 'Default language', 'type' => 'select', 'options' => array_map(fn ($l) => $l['native'], config('locales')['locales']), 'rules' => 'required', 'default' => 'en-GB'],
+            ['name' => 'status', 'label' => 'Status', 'type' => 'select', 'options' => ['active' => 'Active', 'suspended' => 'Suspended'], 'rules' => 'required', 'default' => 'active', 'help' => 'Users of a suspended organisation cannot sign in.'],
+            ['name' => 'plan', 'label' => 'Plan', 'type' => 'select', 'options' => ['starter' => 'Starter', 'professional' => 'Professional', 'enterprise' => 'Enterprise'], 'help' => 'For your records and limits. No payment is taken by the software.'],
+            ['name' => 'subscription_status', 'label' => 'Subscription status', 'type' => 'select', 'options' => ['trial' => 'Trial', 'active' => 'Active', 'past_due' => 'Past due', 'cancelled' => 'Cancelled'], 'rules' => 'required', 'default' => 'active'],
+            ['name' => 'trial_ends_at', 'label' => 'Trial ends', 'type' => 'date'],
+            ['name' => 'current_period_end', 'label' => 'Current period ends', 'type' => 'date'],
+            ['name' => 'max_farms', 'label' => 'Farm limit', 'type' => 'number', 'rules' => 'int|min:1', 'help' => 'Leave blank for no limit.'],
+            ['name' => 'max_users', 'label' => 'User limit', 'type' => 'number', 'rules' => 'int|min:1', 'help' => 'Leave blank for no limit.'],
+        ],
+        'after_save' => [Hooks::class, 'organisationAfterSave'],
+        'delete_check' => [['farms', 'organisation_id', 'farms', true], ['users', 'organisation_id', 'users', true]],
+    ],
     'users' => [
-        'title' => 'Users', 'singular' => 'User', 'icon' => 'bi-person-gear', 'perm' => 'users', 'table' => 'users', 'soft' => true,
+        'title' => 'Users', 'singular' => 'User', 'icon' => 'bi-person-gear', 'perm' => 'users', 'table' => 'users', 'org_column' => 't.organisation_id', 'soft' => true,
         'select' => "t.id, t.name, t.email, t.phone, t.role_id, t.status, t.last_login_at, r.name role_name, (SELECT GROUP_CONCAT(f.name SEPARATOR ', ') FROM user_farms uf JOIN farms f ON f.id=uf.farm_id WHERE uf.user_id=t.id) farm_names",
         'joins' => 'JOIN roles r ON r.id=t.role_id', 'search' => ['t.name', 't.email'], 'filters' => [['name' => 'role', 'label' => 'Role', 'column' => 't.role_id', 'lookup' => 'roles']], 'order' => 't.name',
         'toolbar' => [['label' => 'Roles & permissions', 'icon' => 'bi-shield-lock', 'url' => 'admin/roles', 'perm' => 'roles.view']],
@@ -751,7 +810,7 @@ return [
         ],
         'fields' => [
             ['name' => 'name', 'label' => 'Full name', 'rules' => 'required|max:120'],
-            ['name' => 'email', 'label' => 'Email', 'type' => 'email', 'rules' => 'required|email|max:160', 'unique' => true],
+            ['name' => 'email', 'label' => 'Email', 'type' => 'email', 'rules' => 'required|email|max:160', 'unique' => true, 'unique_global' => true],
             ['name' => 'phone', 'label' => 'Phone', 'type' => 'tel', 'rules' => 'phone'],
             ['name' => 'role_id', 'label' => 'Role', 'type' => 'select', 'lookup' => 'roles', 'rules' => 'required'],
             ['name' => 'status', 'label' => 'Status', 'type' => 'select', 'options' => $activeInactive, 'rules' => 'required', 'default' => 'active'],
@@ -761,7 +820,7 @@ return [
         'before_save' => [Hooks::class, 'userBeforeSave'], 'after_save' => [Hooks::class, 'userAfterSave'], 'before_delete' => [Hooks::class, 'userBeforeDelete'], 'load_extra' => [Hooks::class, 'userLoadExtra'],
     ],
     'activity-logs' => [
-        'title' => 'Activity log', 'singular' => 'Log', 'icon' => 'bi-activity', 'perm' => 'activity_logs', 'table' => 'activity_logs', 'readonly' => true,
+        'title' => 'Activity log', 'singular' => 'Log', 'icon' => 'bi-activity', 'perm' => 'activity_logs', 'table' => 'activity_logs', 'org_column' => 't.organisation_id', 'readonly' => true,
         'select' => 't.*, u.name user_name', 'joins' => 'LEFT JOIN users u ON u.id=t.user_id', 'search' => ['t.action', 't.entity_type', 't.description', 'u.name'], 'filters' => [$fromF('DATE(t.created_at)'), $toF('DATE(t.created_at)')],
         'columns' => [['key' => 'created_at', 'label' => 'When', 'type' => 'datetime'], ['key' => 'user_name', 'label' => 'User'], ['key' => 'action', 'label' => 'Action', 'type' => 'label'], ['key' => 'entity_type', 'label' => 'Record', 'type' => 'label'], ['key' => 'entity_id', 'label' => 'ID'], ['key' => 'description', 'label' => 'Details'], ['key' => 'ip_address', 'label' => 'IP']],
         'fields' => [],
@@ -769,9 +828,9 @@ return [
 
     // ---------------------------------------------------------------- Website CMS
     'products' => [
-        'title' => 'Website products', 'singular' => 'Product', 'icon' => 'bi-grid', 'perm' => 'cms', 'table' => 'products', 'soft' => true, 'group' => 'cms',
+        'title' => 'Website products', 'singular' => 'Product', 'icon' => 'bi-grid', 'perm' => 'sales', 'table' => 'products', 'org_column' => 't.organisation_id', 'soft' => true,
         'select' => 't.*, c.name category_name', 'joins' => 'JOIN product_categories c ON c.id=t.category_id', 'search' => ['t.name', 'c.name'], 'filters' => [['name' => 'category', 'label' => 'Category', 'column' => 't.category_id', 'lookup' => 'product_categories']], 'order' => 't.sort_order, t.name',
-        'toolbar' => [['label' => 'Categories', 'icon' => 'bi-tags', 'url' => 'admin/product-categories', 'perm' => 'cms.view']],
+        'toolbar' => [['label' => 'Categories', 'icon' => 'bi-tags', 'url' => 'admin/product-categories', 'perm' => 'sales.view']],
         'columns' => [
             ['key' => 'image', 'label' => 'Image', 'type' => 'image'], ['key' => 'name', 'label' => 'Product', 'sort' => 't.name'], ['key' => 'category_name', 'label' => 'Category'], ['key' => 'price', 'label' => 'Price', 'type' => 'money'],
             ['key' => 'availability', 'label' => 'Availability', 'type' => 'badge'], ['key' => 'stock_quantity', 'label' => 'Stock', 'type' => 'decimal'], ['key' => 'is_published', 'label' => 'Published', 'type' => 'bool'],
@@ -788,12 +847,12 @@ return [
             ['name' => 'image', 'label' => 'Image', 'type' => 'image'],
             ['name' => 'sort_order', 'label' => 'Display order', 'type' => 'number', 'rules' => 'int', 'default' => 0],
             ['name' => 'track_stock', 'label' => 'Track stock for sales', 'type' => 'checkbox', 'default' => 0],
-            ['name' => 'is_published', 'label' => 'Show on website', 'type' => 'checkbox', 'default' => 1],
+            ['name' => 'is_published', 'label' => 'Active', 'type' => 'checkbox', 'default' => 1],
         ],
         'delete_check' => [['sale_items', 'product_id', 'invoice lines', false], ['purchase_items', 'product_id', 'purchase lines', false]],
     ],
     'product-categories' => [
-        'title' => 'Product categories', 'singular' => 'Category', 'icon' => 'bi-tags', 'perm' => 'cms', 'table' => 'product_categories', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.sort_order, t.name',
+        'title' => 'Product categories', 'singular' => 'Category', 'icon' => 'bi-tags', 'perm' => 'sales', 'table' => 'product_categories', 'org_column' => 't.organisation_id', 'soft' => true, 'hide_nav' => true, 'search' => ['t.name'], 'order' => 't.sort_order, t.name',
         'columns' => [['key' => 'name', 'label' => 'Category'], ['key' => 'sort_order', 'label' => 'Order', 'type' => 'number']],
         'fields' => [
             ['name' => 'name', 'label' => 'Name', 'rules' => 'required|max:120', 'unique' => true],
@@ -836,30 +895,22 @@ return [
     ],
     'blog' => [
         'title' => 'Blog posts', 'singular' => 'Post', 'icon' => 'bi-journal-text', 'perm' => 'cms', 'table' => 'blog_posts', 'soft' => true, 'group' => 'cms', 'search' => ['t.title', 't.excerpt'],
-        'select' => 't.*, u.name author_name', 'joins' => 'LEFT JOIN users u ON u.id=t.author_id', 'filters' => [$statusF(['draft', 'published'])],
-        'columns' => [['key' => 'image', 'label' => 'Image', 'type' => 'image'], ['key' => 'title', 'label' => 'Title', 'sort' => 't.title'], ['key' => 'category', 'label' => 'Category', 'type' => 'label'], ['key' => 'author_name', 'label' => 'Author'], ['key' => 'published_at', 'label' => 'Published', 'type' => 'date'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']],
+        'select' => 't.*, u.name author_name, c.name category_name', 'joins' => 'LEFT JOIN users u ON u.id=t.author_id LEFT JOIN blog_categories c ON c.id=t.category_id', 'filters' => [$statusF(['draft', 'published']), ['name' => 'category', 'label' => 'Category', 'column' => 't.category_id', 'lookup' => 'blog_categories']],
+        'columns' => [['key' => 'image', 'label' => 'Image', 'type' => 'image'], ['key' => 'title', 'label' => 'Title', 'sort' => 't.title'], ['key' => 'category_name', 'label' => 'Category'], ['key' => 'author_name', 'label' => 'Author'], ['key' => 'published_at', 'label' => 'Published', 'type' => 'date'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']],
         'fields' => [
             ['name' => 'title', 'label' => 'Title', 'rules' => 'required|max:200', 'wide' => true],
             ['name' => 'slug', 'label' => 'URL name', 'type' => 'slug', 'source' => 'title', 'help' => 'Leave blank to create it from the title.'],
-            ['name' => 'category', 'label' => 'Category', 'type' => 'select', 'options' => ['farming_tips' => 'Farming tips', 'bird_health' => 'Bird health', 'vaccination' => 'Vaccination', 'feed_nutrition' => 'Feed and nutrition', 'industry' => 'Industry updates'], 'rules' => 'required', 'default' => 'farming_tips'],
+            ['name' => 'category_id', 'label' => 'Category', 'type' => 'select', 'lookup' => 'blog_categories', 'rules' => 'required'],
             ['name' => 'status', 'label' => 'Status', 'type' => 'select', 'options' => ['draft' => 'Draft', 'published' => 'Published'], 'rules' => 'required', 'default' => 'draft'],
             ['name' => 'excerpt', 'label' => 'Excerpt', 'type' => 'textarea', 'rules' => 'max:500', 'wide' => true],
             ['name' => 'body', 'label' => 'Article', 'type' => 'textarea', 'rows' => 12, 'rules' => 'required', 'wide' => true, 'help' => 'You can use simple HTML: p, h2, h3, ul, ol, li, strong, em, blockquote and links. Anything else is removed.'],
+            ['name' => 'faqs', 'label' => 'Questions and answers', 'type' => 'textarea', 'rows' => 6, 'wide' => true, 'help' => 'Optional. One per pair of lines: a line starting "Q:" then a line starting "A:".'],
+            ['name' => 'sources', 'label' => 'Sources', 'type' => 'textarea', 'rows' => 4, 'wide' => true, 'help' => 'One per line: title | https://link'],
             ['name' => 'image', 'label' => 'Cover image', 'type' => 'image'],
             ['name' => 'meta_title', 'label' => 'SEO title', 'rules' => 'max:200'],
             ['name' => 'meta_description', 'label' => 'SEO description', 'rules' => 'max:320'],
         ],
         'before_save' => [Hooks::class, 'blogBeforeSave'],
-    ],
-    'messages' => [
-        'title' => 'Messages & quotes', 'singular' => 'Message', 'icon' => 'bi-envelope', 'perm' => 'cms', 'table' => 'contact_messages', 'soft' => true, 'group' => 'cms', 'readonly' => true, 'can_delete' => true, 'can_show' => true,
-        'select' => "t.*, p.name product_name, IF(t.is_read=1,'Read','New') read_state", 'joins' => 'LEFT JOIN products p ON p.id=t.product_id', 'search' => ['t.name', 't.email', 't.phone', 't.subject', 't.message'],
-        'filters' => [['name' => 'type', 'label' => 'Type', 'column' => 't.message_type', 'options' => ['contact' => 'Contact', 'quote' => 'Quote', 'inquiry' => 'Product inquiry']], ['name' => 'unread', 'label' => 'State', 'column' => 't.is_read', 'options' => ['0' => 'New', '1' => 'Read']]],
-        'columns' => [['key' => 'created_at', 'label' => 'Received', 'type' => 'datetime'], ['key' => 'message_type', 'label' => 'Type', 'type' => 'label'], ['key' => 'name', 'label' => 'From', 'link' => 'admin/messages/{id}'], ['key' => 'phone', 'label' => 'Phone'], ['key' => 'subject', 'label' => 'Subject'], ['key' => 'product_name', 'label' => 'Product'], ['key' => 'read_state', 'label' => 'State']],
-        'fields' => [
-            ['name' => 'name', 'label' => 'From'], ['name' => 'email', 'label' => 'Email'], ['name' => 'phone', 'label' => 'Phone'], ['name' => 'subject', 'label' => 'Subject'], ['name' => 'message', 'label' => 'Message', 'type' => 'textarea', 'wide' => true],
-        ],
-        'on_show' => [Hooks::class, 'messageRead'],
     ],
     'subscribers' => [
         'title' => 'Newsletter subscribers', 'singular' => 'Subscriber', 'icon' => 'bi-mailbox', 'perm' => 'cms', 'table' => 'newsletter_subscribers', 'soft' => true, 'group' => 'cms', 'readonly' => true, 'can_delete' => true, 'search' => ['t.email'],

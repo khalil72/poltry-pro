@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="<?= e(\App\Core\I18n::info()['html']) ?>" dir="<?= is_rtl() ? 'rtl' : 'ltr' ?>">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= (int) $code ?> | <?= e(config('app.name')) ?></title>
@@ -13,6 +13,6 @@
 <body><div class="box">
   <div class="code"><?= (int) $code ?></div>
   <h1><?= e($message) ?></h1>
-  <p><a href="<?= e(url('')) ?>">Go to the homepage</a><?php if ($code === 403): ?> · <a href="<?= e(url('admin/dashboard')) ?>">Go to the dashboard</a><?php endif; ?></p>
+  <p><a href="<?= e(str_starts_with(\App\Core\I18n::routePath(), '/admin') ? url('') : lurl('')) ?>"><?= e(__('Go to the homepage')) ?></a><?php if ($code === 403): ?> · <a href="<?= e(url('admin/dashboard')) ?>"><?= e(__('Go to the dashboard')) ?></a><?php endif; ?></p>
 </div></body>
 </html>
