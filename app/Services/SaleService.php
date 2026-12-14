@@ -22,7 +22,7 @@ class SaleService
         $subtotal = round(array_sum(array_column($items, 'line_total')), 2);
         $discount = round((float) $h['discount'], 2);
         if ($discount > $subtotal) {
-            throw new BusinessRuleException('The discount cannot be more than the subtotal.');
+            throw new BusinessRuleException(__('The discount cannot be more than the subtotal.'));
         }
         $rate = (float) $h['tax_rate'];
         $tax = round(($subtotal - $discount) * $rate / 100, 2);
@@ -32,7 +32,7 @@ class SaleService
             if ($id) {
                 $cur = DB::one('SELECT status, farm_id FROM sales WHERE id=? FOR UPDATE', [$id]);
                 if (!$cur || $cur['status'] !== 'draft') {
-                    throw new BusinessRuleException('Only draft invoices can be edited.');
+                    throw new BusinessRuleException(__('Only draft invoices can be edited.'));
                 }
                 Auth::assertFarm((int) $cur['farm_id']);
                 DB::update('sales', $row, $id);
@@ -60,19 +60,19 @@ class SaleService
             $qty = (float) ($l['quantity'] ?? 0);
             $price = (float) ($l['unit_price'] ?? 0);
             if ($qty <= 0 || $price < 0) {
-                throw new BusinessRuleException("Line $n: enter a quantity above zero and a price of zero or more.");
+                throw new BusinessRuleException(__('Line :n: enter a quantity above zero and a price of zero or more.', ['n' => $n]));
             }
             $it = ['item_type' => $type, 'batch_id' => null, 'shed_id' => null, 'feed_product_id' => null, 'product_id' => null, 'quantity' => $qty, 'unit_price' => $price, 'line_total' => round($qty * $price, 2)];
             $ref = (string) ($l['ref_id'] ?? '');
             switch ($type) {
                 case 'bird':
                     if ($qty != (int) $qty) {
-                        throw new BusinessRuleException("Line $n: birds must be a whole number.");
+                        throw new BusinessRuleException(__('Line :n: birds must be a whole number.', ['n' => $n]));
                     }
                     [$batchId, $shedId] = array_map('intval', array_pad(explode(':', $ref), 2, 0));
                     $row = DB::one('SELECT b.batch_code, s.name shed FROM bird_inventory i JOIN batches b ON b.id=i.batch_id JOIN sheds s ON s.id=i.shed_id WHERE i.batch_id=? AND i.shed_id=? AND i.farm_id=?', [$batchId, $shedId, $farmId]);
                     if (!$row) {
-                        throw new BusinessRuleException("Line $n: choose a flock at this farm.");
+                        throw new BusinessRuleException(__('Line :n: choose a flock at this farm.', ['n' => $n]));
                     }
                     $it['batch_id'] = $batchId;
                     $it['shed_id'] = $shedId;
@@ -81,12 +81,12 @@ class SaleService
                 case 'egg':
                     $b = null;
                     if ($qty != (int) $qty) {
-                        throw new BusinessRuleException("Line $n: eggs must be a whole number.");
+                        throw new BusinessRuleException(__('Line :n: eggs must be a whole number.', ['n' => $n]));
                     }
                     if ($ref !== '') {
                         $b = DB::one('SELECT id, batch_code FROM batches WHERE id=? AND farm_id=?', [(int) $ref, $farmId]);
                         if (!$b) {
-                            throw new BusinessRuleException("Line $n: that batch is not at this farm.");
+                            throw new BusinessRuleException(__('Line :n: that batch is not at this farm.', ['n' => $n]));
                         }
                         $it['batch_id'] = (int) $b['id'];
                     }
@@ -95,7 +95,7 @@ class SaleService
                 case 'feed':
                     $f = DB::one('SELECT id, name FROM feed_products WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [(int) $ref, Tenant::id()]);
                     if (!$f) {
-                        throw new BusinessRuleException("Line $n: choose a feed product.");
+                        throw new BusinessRuleException(__('Line :n: choose a feed product.', ['n' => $n]));
                     }
                     $it['feed_product_id'] = (int) $f['id'];
                     $it['description'] = "{$f['name']} (kg)";
@@ -103,18 +103,18 @@ class SaleService
                 case 'product':
                     $p = DB::one('SELECT id, name FROM products WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [(int) $ref, Tenant::id()]);
                     if (!$p) {
-                        throw new BusinessRuleException("Line $n: choose a product.");
+                        throw new BusinessRuleException(__('Line :n: choose a product.', ['n' => $n]));
                     }
                     $it['product_id'] = (int) $p['id'];
                     $it['description'] = $p['name'];
                     break;
                 default:
-                    throw new BusinessRuleException("Line $n: choose an item type.");
+                    throw new BusinessRuleException(__('Line :n: choose an item type.', ['n' => $n]));
             }
             $out[] = $it;
         }
         if (!$out) {
-            throw new BusinessRuleException('Add at least one item.');
+            throw new BusinessRuleException(__('Add at least one item.'));
         }
         return $out;
     }
@@ -125,7 +125,7 @@ class SaleService
         DB::transaction(function () use ($id) {
             $s = DB::one('SELECT * FROM sales WHERE id=? FOR UPDATE', [$id]);
             if (!$s || $s['status'] !== 'draft') {
-                throw new BusinessRuleException('Only draft invoices can be confirmed.');
+                throw new BusinessRuleException(__('Only draft invoices can be confirmed.'));
             }
             Auth::assertFarm((int) $s['farm_id']);
             $farm = (int) $s['farm_id'];
@@ -180,7 +180,7 @@ class SaleService
         DB::transaction(function () use ($id, $reason) {
             $s = DB::one('SELECT * FROM sales WHERE id=? FOR UPDATE', [$id]);
             if (!$s || $s['status'] === 'cancelled') {
-                throw new BusinessRuleException('This invoice is already cancelled.');
+                throw new BusinessRuleException(__('This invoice is already cancelled.'));
             }
             Auth::assertFarm((int) $s['farm_id']);
             if ($s['status'] === 'confirmed') {

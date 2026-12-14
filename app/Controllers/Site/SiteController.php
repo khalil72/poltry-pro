@@ -47,7 +47,21 @@ class SiteController
     {
         $this->page('home', '', __('Poultry farm management software'), __('Monitor flock performance, manage feed consumption, track production, control expenses, and make smarter farm management decisions with one powerful platform.'), [
             'posts' => $this->latestPosts(3), 'testimonials' => $this->testimonials(), 'faqs' => self::faqs(6),
+            'schema' => [self::tourVideoSchema()],
         ]);
+    }
+
+    /** Structured data for the product tour video on the homepage (only real file facts: no invented views or ratings). */
+    private static function tourVideoSchema(): array
+    {
+        $file = BASE_PATH . '/public/assets/video/poultrypro-tour.webm';
+        $origin = rtrim(site_origin(), '/');
+        return [
+            '@type' => 'VideoObject', 'name' => __('PoultryPro product tour'),
+            'description' => __('A short walkthrough of real screens with sample farm data: the website, the dashboard in six languages, and the main parts of the software.'),
+            'thumbnailUrl' => $origin . url('assets/video/poultrypro-tour.jpg'), 'contentUrl' => $origin . url('assets/video/poultrypro-tour.webm'),
+            'uploadDate' => date('c', is_file($file) ? filemtime($file) : time()), 'duration' => 'PT58S', 'inLanguage' => 'en',
+        ];
     }
 
     public function features(): void

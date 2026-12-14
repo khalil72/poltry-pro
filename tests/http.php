@@ -82,6 +82,12 @@ class Client
         return null;
     }
 
+    /** The signed form-age stamp from the last page (the website refuses forms sent faster than a person types). */
+    public function stamp(): string
+    {
+        return preg_match('/name="_t" value="([^"]+)"/', $this->body, $m) ? html_entity_decode($m[1]) : '';
+    }
+
     public function token(): string
     {
         return preg_match('/name="_token" value="([a-f0-9]+)"/', $this->body, $m) ? $m[1] : '';
@@ -111,15 +117,20 @@ function hasError(string $body): bool
 // ---------------------------------------------------------------------- Public site
 echo "Public website\n";
 $c = new Client($base);
-foreach (['', 'about', 'farms', 'products', 'products/fresh-eggs', 'services', 'facilities', 'gallery', 'blog', 'contact', 'quote', 'sitemap.xml', 'robots.txt'] as $p) {
+foreach (['', 'features', 'solutions', 'pricing', 'about', 'faq', 'blog', 'contact', 'demo', 'privacy-policy', 'terms', 'disclaimer', 'cookie-policy', 'editorial-policy', 'ar', 'ur/pricing', 'hi/features', 'sitemap.xml', 'robots.txt'] as $p) {
     $c->req($p);
     ok($c->code === 200 && !hasError($c->body), "public /$p loads ($c->code)");
 }
+// Addresses from the earlier farm-shop website redirect permanently to their nearest page.
+foreach (['farms' => 'about', 'products' => 'features', 'products/fresh-eggs' => 'features', 'services' => 'solutions', 'gallery' => 'about', 'quote' => 'demo'] as $old => $new) {
+    $c->req($old);
+    ok($c->code === 301 && str_ends_with((string) $c->location(), "/$new"), "old /$old redirects to /$new");
+}
 $c->req('');
-ok(str_contains($c->body, 'Healthy Poultry, Quality Products, Sustainable Farming.'), 'landing page is the homepage, with the specified headline');
-ok(str_contains($c->body, 'data-count="25000"'), 'homepage statistics come from settings');
+ok(str_contains($c->body, 'Manage Your Poultry Farm Smarter with One Powerful Platform.'), 'landing page is the homepage, with the specified headline');
+ok(str_contains($c->body, 'contact@webixcore.com') || str_contains($c->body, 'mailto:'), 'the public contact email is shown');
 $c->req('sitemap.xml');
-ok(str_contains($c->body, '/products/fresh-eggs') && !str_contains($c->body, '/admin'), 'sitemap lists products and no admin pages');
+ok(str_contains($c->body, '/features') && str_contains($c->body, '/blog/') && !str_contains($c->body, '/admin'), 'sitemap lists the pages and guides, and no admin pages');
 $c->req('robots.txt');
 ok(str_contains($c->body, 'Disallow:') && str_contains($c->body, 'Sitemap:'), 'robots.txt present');
 $c->req('blog');
@@ -128,8 +139,8 @@ $c->req('blog/' . $m[1]);
 ok($c->code === 200 && !hasError($c->body), 'a blog article opens');
 $c->req('this-does-not-exist');
 ok($c->code === 404, 'unknown page returns 404');
-$c->req('products/nope');
-ok($c->code === 404, 'unknown product returns 404');
+$c->req('blog/nope');
+ok($c->code === 404, 'unknown guide returns 404');
 
 echo "Files that must not be reachable\n";
 foreach (['.env', '.env.example', 'config/database.php', 'config/app.php', 'database/schema.sql', 'database/seed.php', 'composer.json', 'composer.lock', 'storage/logs/php-error.log', 'app/bootstrap.php', 'vendor/autoload.php', 'tests/run.php', 'routes/admin.php', 'resources/views/layouts/admin.php', 'public/../.env'] as $p) {
@@ -142,22 +153,26 @@ echo "Forms and spam protection\n";
 $c = new Client($base);
 $c->req('contact');
 $t = $c->token();
-$c->req('contact', ['name' => 'X', 'phone' => '12345', 'message' => 'no token']);
+$st = $c->stamp();
+ok($st !== '', 'the contact form carries a signed time stamp');
+sleep(3);
+$c->req('contact', ['name' => 'X', 'email' => 'x@example.com', 'subject' => 'S', 'message' => 'no token']);
 ok($c->code === 302 && str_contains((string) $c->location(), ''), 'contact form without a token is not accepted');
-$c->req('contact', ['_token' => $t, '_once' => 'a1', 'name' => '', 'phone' => '12345', 'message' => 'x'], ['referer' => "$base/contact"]);
+$c->req('contact', ['_token' => $t, '_once' => 'a1', '_t' => $st, 'name' => '', 'email' => 'buyer@example.com', 'subject' => 'Eggs', 'message' => 'x'], ['referer' => "$base/contact"]);
 ok($c->code === 302, 'missing name sends you back');
 $c->req('contact');
-ok(str_contains($c->body, 'Your name is required'), 'the validation message is shown');
-$c->req('contact', ['_token' => $t, '_once' => 'a2', 'name' => 'Test Buyer', 'email' => 'bad', 'message' => 'x'], ['referer' => "$base/contact"]);
+ok(str_contains($c->body, 'Full name is required'), 'the validation message is shown');
+$c->req('contact', ['_token' => $t, '_once' => 'a2', '_t' => $st, 'name' => 'Test Buyer', 'email' => 'bad', 'subject' => 'Eggs', 'message' => 'x'], ['referer' => "$base/contact"]);
 $c->req('contact');
-ok(str_contains($c->body, 'valid email'), 'invalid email refused');
+ok(str_contains($c->body, 'must be a valid email address'), 'invalid email refused');
 $marker = 'HTTPTEST' . bin2hex(random_bytes(4));
-$c->req('contact', ['_token' => $t, '_once' => 'a3', 'name' => "<script>alert('$marker')</script>", 'phone' => '0300 1234567', 'message' => "Need eggs $marker"], ['referer' => "$base/contact"]);
+$c->req('contact', ['_token' => $t, '_once' => 'a3', '_t' => $st, 'name' => "<script>alert('$marker')</script>", 'email' => 'buyer@example.com', 'subject' => 'Eggs', 'message' => "Need eggs $marker"], ['referer' => "$base/contact"]);
 ok($c->code === 302, 'valid message accepted');
-$c->req('contact', ['_token' => $t, '_once' => 'a3', 'name' => 'Replay', 'phone' => '0300 1234567', 'message' => "Replay $marker"], ['referer' => "$base/contact"]);
+$c->req('contact', ['_token' => $t, '_once' => 'a3', '_t' => $st, 'name' => 'Replay', 'email' => 'buyer@example.com', 'subject' => 'Eggs', 'message' => "Replay $marker"], ['referer' => "$base/contact"]);
 $c->req('contact');
 ok(str_contains($c->body, 'already submitted'), 'replaying the same form is refused');
-$c->req('contact', ['_token' => $t, '_once' => 'a4', 'website' => 'http://spam.test', 'name' => 'Bot', 'phone' => '0300 1234567', 'message' => "Bot $marker"], ['referer' => "$base/contact"]);
+$c->req('contact', ['_token' => $t, '_once' => 'a4', '_t' => $st, 'website' => 'http://spam.test', 'name' => 'Bot', 'email' => 'bot@example.com', 'subject' => 'Bot', 'message' => "Bot $marker"], ['referer' => "$base/contact"]);
+$c->req('contact', ['_token' => $t, '_once' => 'a6', '_t' => time() . '.forged', 'name' => 'Fast', 'email' => 'fast@example.com', 'subject' => 'Fast', 'message' => "Fast $marker"], ['referer' => "$base/contact"]);
 $c->req('newsletter', ['_token' => $t, '_once' => 'a5', 'email' => "n$marker@example.com"], ['referer' => "$base/"]);
 ok($c->code === 302, 'newsletter signup accepted');
 
@@ -174,6 +189,8 @@ $anon->req('admin/farms', ['_token' => 'x', 'name' => 'Hack']);
 ok(in_array($anon->code, [302, 403], true), 'posting without a session does nothing');
 
 echo "Sign-in protection\n";
+// Start from a clean slate: an earlier run that stopped halfway can leave this machine's IP locked out.
+(new PDO('mysql:host=127.0.0.1;dbname=' . (getenv('PP_TEST_DB') ?: 'poultrypro') . ';charset=utf8mb4', 'root', ''))->exec("DELETE FROM login_attempts WHERE ip_address IN ('127.0.0.1', '::1')");
 $c = new Client($base);
 ok(!$c->login('admin@poultrypro.test', 'wrong-password'), 'wrong password refused');
 $c->req('admin/login');
@@ -280,13 +297,15 @@ $j = json_decode($s->body, true);
 ok(isset($j['stats']['birds']) && !isset($j['stats']['net_profit']) && !isset($j['charts']['revenue']), 'staff dashboard data holds no financial figures');
 $s->req('admin/dashboard/data?farm_id=2', null, ['headers' => ['Accept: application/json']]);
 ok($s->code === 403, 'staff cannot load another farm on the dashboard');
+// Only the table counts: the organisation name in the top bar also contains "Hillview".
+$table = fn (string $html) => preg_match('#<table.*</table>#s', $html, $m) ? $m[0] : '';
 $s->req('admin/mortality');
-ok(!str_contains($s->body, 'Hillview'), 'staff list shows only their farm');
+ok($table($s->body) !== '' && !str_contains($table($s->body), 'Hillview'), 'staff list shows only their farm');
 $s->req('admin/mortality?farm_id=2');
-ok(!str_contains($s->body, 'Hillview'), 'filtering to another farm still shows nothing');
+ok(!str_contains($table($s->body), 'Hillview'), 'filtering to another farm still shows nothing');
 
 $m = $clients['manager'];
-$pdo = new PDO('mysql:host=127.0.0.1;dbname=poultrypro;charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$pdo = new PDO('mysql:host=127.0.0.1;dbname=' . (getenv('PP_TEST_DB') ?: 'poultrypro') . ';charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $q = fn ($sql) => $pdo->query($sql)->fetchColumn();
 $otherShed = $q("SELECT id FROM sheds WHERE shed_number='B1'");
 $otherBatch = $q("SELECT b.id FROM batches b JOIN farms f ON f.id=b.farm_id WHERE f.code='HBF' LIMIT 1");
@@ -315,7 +334,7 @@ $a = $clients['admin'];
 $a->req('admin/dashboard/data', null, ['headers' => ['Accept: application/json']]);
 $j = json_decode($a->body, true);
 ok(isset($j['stats']['net_profit'], $j['charts']['revenue'], $j['charts']['eggs']['good'], $j['charts']['batches']['labels']), 'dashboard data has every series');
-ok($j['stats']['birds'] == $q('SELECT SUM(quantity) FROM bird_inventory'), 'dashboard birds equal the inventory');
+ok($j['stats']['birds'] == $q('SELECT SUM(i.quantity) FROM bird_inventory i JOIN farms f ON f.id=i.farm_id WHERE f.organisation_id=1'), 'dashboard birds equal the inventory of the organisation');
 $a->req('admin/dashboard/data?farm_id=' . $ownFarm, null, ['headers' => ['Accept: application/json']]);
 $j2 = json_decode($a->body, true);
 ok($j2['stats']['farms'] === 1, 'farm filter narrows the dashboard');
@@ -423,7 +442,12 @@ $a->req('assets/' . $stored);
 ok($a->code === 200 && str_starts_with((string) $a->header('Content-Type'), 'image/'), 'uploaded image is served');
 file_put_contents(dirname(__DIR__) . '/public/assets/uploads/probe.php', '<?php echo "EXECUTED";');
 $a->req('assets/uploads/probe.php');
-ok(!str_contains($a->body, 'EXECUTED'), 'a PHP file in the uploads folder never runs');
+// public/assets/uploads/.htaccess stops PHP there. PHP's built-in server ignores .htaccess, so this is only checked under a real web server.
+if ($a->header('Server') !== null && !str_starts_with((string) $a->header('Server'), 'PHP')) {
+    ok(!str_contains($a->body, 'EXECUTED'), 'a PHP file in the uploads folder never runs');
+} else {
+    echo "  skipped: uploads PHP check needs Apache (the built-in PHP server ignores .htaccess)\n";
+}
 unlink(dirname(__DIR__) . '/public/assets/uploads/probe.php');
 $gid = $q("SELECT id FROM gallery WHERE title='Real photo' ORDER BY id DESC LIMIT 1");
 $a->submit('admin/gallery', "admin/gallery/$gid/delete", []);
@@ -432,12 +456,9 @@ ok($q("SELECT COUNT(*) FROM gallery WHERE title='Bad video'") == 0, 'a non-YouTu
 $a->submit('admin/gallery/create', 'admin/gallery', ['title' => 'Good video', 'category' => 'farm', 'media_type' => 'video', 'video_url' => 'https://www.youtube.com/watch?v=aaaaaaaaaaa', 'is_published' => '1']);
 $vid = $q("SELECT id FROM gallery WHERE title='Good video'");
 ok((bool) $vid, 'a YouTube link is accepted');
-$pubG = new Client($base);
-$pubG->req('gallery');
-ok(str_contains($pubG->body, 'youtube-nocookie.com/embed/aaaaaaaaaaa'), 'the video appears in the public gallery');
+ok($q("SELECT video_url FROM gallery WHERE id=" . (int) $vid) === 'https://www.youtube.com/watch?v=aaaaaaaaaaa', 'the video link is stored as entered');
 $a->submit('admin/gallery', "admin/gallery/$vid/delete", []);
-$pubG->req('gallery');
-ok(!str_contains($pubG->body, 'embed/aaaaaaaaaaa'), 'a deleted item leaves the public gallery');
+ok($q("SELECT COUNT(*) FROM gallery WHERE id=" . (int) $vid . " AND deleted_at IS NULL") == 0, 'a deleted gallery item is removed');
 
 // Receipt privacy
 $a->req('admin/expenses/create');
@@ -477,31 +498,29 @@ foreach (array_unique($names[1]) as $n) {
         }
     }
 }
-$original = $all['hero_title'];
-$post['hero_title'] = "Test headline $code";
-unset($post['show_blog']);
+$original = $all['social_facebook'] ?? '';
+$post['social_facebook'] = "https://www.facebook.com/pptest$code";
 $a->submit('admin/website', 'admin/website', $post);
 $pub = new Client($base);
 $pub->req('');
-ok(str_contains($pub->body, "Test headline $code"), 'hero text edited in the CMS appears on the site');
-ok(!str_contains($pub->body, 'From the farm journal'), 'a hidden section disappears from the homepage');
-$post['hero_title'] = $original;
-$post['show_blog'] = '1';
+ok(str_contains($pub->body, "facebook.com/pptest$code"), 'a link edited in the CMS appears on the site');
+$post['social_facebook'] = $original;
 $a->submit('admin/website', 'admin/website', $post);
 $pub->req('');
-ok(str_contains($pub->body, $original) && str_contains($pub->body, 'From the farm journal'), 'content restored');
+ok(!str_contains($pub->body, "pptest$code"), 'content restored');
 $a->submit('admin/website', 'admin/website', [...$post, 'social_facebook' => 'javascript:alert(1)']);
 ok($q("SELECT setting_value FROM website_settings WHERE setting_key='social_facebook'") !== 'javascript:alert(1)', 'script links refused in social settings');
-$a->submit('admin/blog/create', 'admin/blog', ['title' => "Post $code", 'category' => 'industry', 'status' => 'published', 'excerpt' => 'x', 'body' => '<p>Body text</p><script>alert(1)</script><img src=x onerror=alert(2)>']);
+$a->submit('admin/blog/create', 'admin/blog', ['title' => "Post $code", 'category_id' => $q('SELECT id FROM blog_categories ORDER BY id LIMIT 1'), 'status' => 'published', 'excerpt' => 'x', 'body' => '<p>Body text</p><script>alert(1)</script><img src=x onerror=alert(2)>']);
 $slug = $q("SELECT slug FROM blog_posts WHERE title='Post $code'");
 $pub->req("blog/$slug");
 ok($pub->code === 200 && str_contains($pub->body, 'Body text') && !str_contains($pub->body, 'alert(1)') && !str_contains($pub->body, 'onerror'), 'blog post publishes with scripts removed');
 $msgId = $q("SELECT id FROM contact_messages WHERE message LIKE '%$marker%' ORDER BY id LIMIT 1");
 ok($q("SELECT COUNT(*) FROM contact_messages WHERE message LIKE 'Bot%$marker%'") == 0, 'a bot filling the hidden field stored nothing');
-$a->req("admin/messages/$msgId");
+ok($q("SELECT COUNT(*) FROM contact_messages WHERE message LIKE 'Fast%$marker%'") == 0, 'a form without a valid time stamp stored nothing');
+$a->req("admin/contact-messages/$msgId");
 ok(!str_contains($a->body, "<script>alert('$marker')") && str_contains($a->body, '&lt;script&gt;'), 'a script in a message is shown as text, never run');
 ok($q("SELECT is_read FROM contact_messages WHERE id=$msgId") == 1, 'opening a message marks it read');
-$a->submit('admin/messages', "admin/messages/$msgId/delete", []);
+$a->submit('admin/contact-messages', "admin/contact-messages/$msgId/delete", []);
 
 // Users
 echo "Users and roles\n";
@@ -555,7 +574,7 @@ $cust1 = $q('SELECT customer_id FROM sales WHERE status=\'confirmed\' LIMIT 1');
 $a->req("admin/reports/customer-ledger?customer_id=$cust1");
 ok(str_contains($a->body, 'closing balance') && str_contains($a->body, 'Invoice'), 'single customer ledger shows a running account');
 $clients['manager']->req('admin/reports/mortality');
-ok(!str_contains($clients['manager']->body, 'Hillview'), 'manager reports show only their farm');
+ok($table($clients['manager']->body) !== '' && !str_contains($table($clients['manager']->body), 'Hillview'), 'manager reports show only their farm');
 $clients['manager']->req('admin/reports/mortality?farm_id=' . $otherFarm);
 ok($clients['manager']->code === 403, 'manager cannot filter a report to another farm');
 $clients['manager']->req('admin/reports/batch-performance');

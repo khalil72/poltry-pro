@@ -15,14 +15,14 @@ class OperationsService
         [$batchId, $shedId] = array_map('intval', array_pad(explode(':', $value), 2, 0));
         $f = DB::one('SELECT i.farm_id, i.quantity, b.purchase_date, b.batch_code, b.batch_type, b.status FROM bird_inventory i JOIN batches b ON b.id=i.batch_id WHERE i.batch_id=? AND i.shed_id=?', [$batchId, $shedId]);
         if (!$f) {
-            throw new BusinessRuleException('Choose a flock.');
+            throw new BusinessRuleException(__('Choose a flock.'));
         }
         Auth::assertFarm((int) $f['farm_id']);
         if ($date < $f['purchase_date']) {
-            throw new BusinessRuleException("The date is before batch {$f['batch_code']} arrived (" . fdate($f['purchase_date']) . ').');
+            throw new BusinessRuleException(__('The date is before batch :batch arrived (:date).', ['batch' => $f['batch_code'], 'date' => fdate($f['purchase_date'])]));
         }
         if ($date > date('Y-m-d')) {
-            throw new BusinessRuleException('The date cannot be in the future.');
+            throw new BusinessRuleException(__('The date cannot be in the future.'));
         }
         return [...$f, 'batch_id' => $batchId, 'shed_id' => $shedId, 'farm_id' => (int) $f['farm_id']];
     }
@@ -62,11 +62,11 @@ class OperationsService
             $f = self::flock($d['flock'], $d['transfer_date']);
             $to = DB::one('SELECT id, farm_id FROM sheds WHERE id=? AND deleted_at IS NULL', [$d['to_shed_id']]);
             if (!$to) {
-                throw new BusinessRuleException('Choose the destination shed.');
+                throw new BusinessRuleException(__('Choose the destination shed.'));
             }
             Auth::assertFarm((int) $to['farm_id']);
             if ((int) $to['id'] === $f['shed_id']) {
-                throw new BusinessRuleException('Choose a different destination shed.');
+                throw new BusinessRuleException(__('Choose a different destination shed.'));
             }
             $qty = (int) $d['quantity'];
             $id = DB::insert('bird_transfers', [
@@ -85,7 +85,7 @@ class OperationsService
         DB::transaction(function () use ($id, $reason) {
             $t = DB::one('SELECT * FROM bird_transfers WHERE id=? FOR UPDATE', [$id]);
             if (!$t || $t['status'] !== 'posted') {
-                throw new BusinessRuleException('This entry is already cancelled.');
+                throw new BusinessRuleException(__('This entry is already cancelled.'));
             }
             Auth::assertFarm((int) DB::value('SELECT farm_id FROM sheds WHERE id=?', [$t['from_shed_id']]));
             Auth::assertFarm((int) DB::value('SELECT farm_id FROM sheds WHERE id=?', [$t['to_shed_id']]));
@@ -120,7 +120,7 @@ class OperationsService
         DB::transaction(function () use ($id, $reason) {
             $a = DB::one('SELECT * FROM bird_adjustments WHERE id=? FOR UPDATE', [$id]);
             if (!$a || $a['status'] !== 'posted') {
-                throw new BusinessRuleException('This entry is already cancelled.');
+                throw new BusinessRuleException(__('This entry is already cancelled.'));
             }
             Auth::assertFarm((int) DB::value('SELECT farm_id FROM sheds WHERE id=?', [$a['shed_id']]));
             InventoryService::reverseBirds('adjustment', $id);
@@ -137,7 +137,7 @@ class OperationsService
             $f = self::flock($d['flock'], $d['record_date']);
             $factor = (float) DB::value('SELECT kg_factor FROM units WHERE id=? AND deleted_at IS NULL', [$d['unit_id']]);
             if ($factor <= 0) {
-                throw new BusinessRuleException('Choose a unit.');
+                throw new BusinessRuleException(__('Choose a unit.'));
             }
             $kg = round((float) $d['quantity'] * $factor, 3);
             $waste = round((float) ($d['wastage_kg'] ?? 0), 3);
@@ -176,11 +176,11 @@ class OperationsService
         return DB::transaction(function () use ($d) {
             $f = self::flock($d['flock'], $d['record_date']);
             if ($f['batch_type'] === 'broiler') {
-                throw new BusinessRuleException("Batch {$f['batch_code']} is a broiler batch and does not lay eggs.");
+                throw new BusinessRuleException(__('Batch :batch is a broiler batch and does not lay eggs.', ['batch' => $f['batch_code']]));
             }
             $dup = DB::value("SELECT COUNT(*) FROM egg_production WHERE record_date=? AND batch_id=? AND shed_id=? AND status='posted'", [$d['record_date'], $f['batch_id'], $f['shed_id']]);
             if ($dup) {
-                throw new BusinessRuleException('Eggs are already recorded for this flock on this date. Cancel that entry to re-enter it.');
+                throw new BusinessRuleException(__('Eggs are already recorded for this flock on this date. Cancel that entry to re-enter it.'));
             }
             $good = (int) $d['good_eggs'];
             $damaged = (int) ($d['damaged_eggs'] ?? 0);
@@ -298,7 +298,7 @@ class OperationsService
     {
         $r = DB::one("SELECT * FROM `$table` WHERE id=? FOR UPDATE", [$id]);
         if (!$r || $r['status'] !== 'posted') {
-            throw new BusinessRuleException('This entry is already cancelled.');
+            throw new BusinessRuleException(__('This entry is already cancelled.'));
         }
         Auth::assertFarm((int) $r['farm_id']);
         return $r;

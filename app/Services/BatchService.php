@@ -17,7 +17,7 @@ class BatchService
     {
         $shed = DB::one('SELECT id, farm_id FROM sheds WHERE id=? AND deleted_at IS NULL', [$d['shed_id']]);
         if (!$shed) {
-            throw new BusinessRuleException('Choose a shed.');
+            throw new BusinessRuleException(__('Choose a shed.'));
         }
         $farmId = (int) $shed['farm_id'];
         Auth::assertFarm($farmId);
@@ -26,7 +26,7 @@ class BatchService
         }
         $price = (float) ($d['purchase_price'] ?? 0);
         if ($price > 0 && empty($d['supplier_id'])) {
-            throw new BusinessRuleException('Choose the supplier when entering a purchase price, so the cost is recorded against them.');
+            throw new BusinessRuleException(__('Choose the supplier when entering a purchase price, so the cost is recorded against them.'));
         }
 
         return DB::transaction(function () use ($d, $farmId, $price) {
@@ -62,7 +62,7 @@ class BatchService
         DB::transaction(function () use ($id) {
             $b = DB::one('SELECT * FROM batches WHERE id=? FOR UPDATE', [$id]);
             if (!$b) {
-                throw new BusinessRuleException('Batch not found.');
+                throw new BusinessRuleException(__('Batch not found.'));
             }
             Auth::assertFarm((int) $b['farm_id']);
             $other = (int) DB::value("SELECT COUNT(*) FROM bird_transactions WHERE batch_id=? AND txn_type NOT IN ('opening')", [$id])
@@ -70,7 +70,7 @@ class BatchService
                 + (int) DB::value("SELECT COUNT(*) FROM egg_production WHERE batch_id=? AND status='posted'", [$id])
                 + (int) DB::value("SELECT COUNT(*) FROM medicine_usage WHERE batch_id=? AND status='posted'", [$id]);
             if ($other > 0) {
-                throw new BusinessRuleException('This batch has transactions, so it cannot be deleted. Set its status to Closed instead.');
+                throw new BusinessRuleException(__('This batch has transactions, so it cannot be deleted. Set its status to Closed instead.'));
             }
             InventoryService::reverseBirds('batch', $id);
             DB::query("UPDATE vaccination_records SET status='cancelled' WHERE batch_id=? AND status='scheduled'", [$id]);

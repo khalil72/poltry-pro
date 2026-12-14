@@ -47,7 +47,7 @@ class Router
             if ($r['admin']) {
                 if (!Auth::check()) {
                     if (Request::wantsJson()) {
-                        throw new ForbiddenException('Sign in to continue.');
+                        throw new ForbiddenException(__('Sign in to continue.'));
                     }
                     if ($method === 'GET') {
                         Session::put('_intended', Request::path());

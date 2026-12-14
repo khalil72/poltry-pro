@@ -18,16 +18,16 @@ class PaymentService
     /** @param array $d doc_type, doc_id, amount, account_id, payment_date, method, reference_no, notes */
     public static function record(array $d): int
     {
-        $cfg = self::DOCS[$d['doc_type']] ?? throw new BusinessRuleException('Unknown document type.');
+        $cfg = self::DOCS[$d['doc_type']] ?? throw new BusinessRuleException(__('Unknown document type.'));
         $amount = round((float) $d['amount'], 2);
         if ($amount <= 0) {
-            throw new BusinessRuleException('Payment amount must be greater than zero.');
+            throw new BusinessRuleException(__('Payment amount must be greater than zero.'));
         }
         return DB::transaction(function () use ($d, $cfg, $amount) {
             $docId = (int) $d['doc_id'];
             $doc = DB::one("SELECT * FROM `{$cfg['table']}` WHERE id=? FOR UPDATE", [$docId]);
             if (!$doc || $doc['status'] !== $cfg['live']) {
-                throw new BusinessRuleException('Payments can only be recorded against a confirmed document.');
+                throw new BusinessRuleException(__('Payments can only be recorded against a confirmed document.'));
             }
             if ((int) $doc['organisation_id'] !== Tenant::id()) {
                 throw new BusinessRuleException(__('That document was not found.'));
@@ -37,11 +37,11 @@ class PaymentService
             }
             $due = round((float) $doc[$cfg['total']] - (float) $doc['paid_amount'], 2);
             if ($amount > $due) {
-                throw new BusinessRuleException('Only ' . money($due) . ' is outstanding on this document.');
+                throw new BusinessRuleException(__('Only :amount is outstanding on this document.', ['amount' => money($due)]));
             }
             $account = DB::one("SELECT id FROM accounts WHERE id=? AND status='active' AND deleted_at IS NULL AND organisation_id=?", [$d['account_id'], Tenant::id()]);
             if (!$account) {
-                throw new BusinessRuleException('Choose an active account.');
+                throw new BusinessRuleException(__('Choose an active account.'));
             }
             $id = DB::insert('payments', [
                 'organisation_id' => Tenant::id(), 'payment_no' => 'TMP' . bin2hex(random_bytes(6)), 'direction' => $cfg['direction'],
@@ -70,10 +70,10 @@ class PaymentService
         DB::transaction(function () use ($paymentId, $reason) {
             $p = DB::one('SELECT * FROM payments WHERE id=? FOR UPDATE', [$paymentId]);
             if (!$p) {
-                throw new BusinessRuleException('Payment not found.');
+                throw new BusinessRuleException(__('Payment not found.'));
             }
             if ($p['status'] !== 'posted') {
-                throw new BusinessRuleException('This payment is already voided.');
+                throw new BusinessRuleException(__('This payment is already voided.'));
             }
             if ((int) $p['organisation_id'] !== Tenant::id()) {
                 throw new BusinessRuleException(__('Payment not found.'));

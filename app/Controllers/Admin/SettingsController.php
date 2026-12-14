@@ -52,7 +52,7 @@ class SettingsController extends AdminController
     public function saveWebsite(): void
     {
         $this->save(self::WEBSITE);
-        flash('success', 'Website content saved.');
+        flash('success', __('Website content saved.'));
         redirect('admin/website');
     }
 
@@ -64,7 +64,7 @@ class SettingsController extends AdminController
     public function saveSystem(): void
     {
         $this->save(self::SYSTEM);
-        flash('success', 'Settings saved.');
+        flash('success', __('Settings saved.'));
         redirect('admin/settings');
     }
 

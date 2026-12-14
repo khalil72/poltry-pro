@@ -546,6 +546,78 @@ Auth::actAs($admin);
 Tenant::set(1);
 Lookup::reset();
 
+// -------------------------------------------------------------------- Platform: features, demo, limits, backups
+section('Platform features, demo account, plan limits and backups');
+use App\Services\Features;
+use App\Services\DemoAccount;
+use App\Services\BackupService;
+$mgrRole = (int) DB::value("SELECT id FROM roles WHERE slug='farm_manager'");
+$mgr = DB::insert('users', ['organisation_id' => 1, 'role_id' => $mgrRole, 'name' => 'Feature test manager', 'email' => 'fmgr@t.test', 'password_hash' => 'x']);
+Auth::actAs($mgr);
+ok(Features::enabled('eggs') && Auth::can('eggs.view'), 'features are on unless switched off');
+Features::set('eggs', false, $admin);
+Auth::actAs($mgr);
+ok(!Auth::can('eggs.view') && !Auth::can('eggs.manage'), 'a switched-off module is refused to organisation users');
+ok(Auth::can('batches.view'), 'other modules keep working');
+Auth::actAs($admin);
+ok(Auth::can('eggs.view'), 'the Super Admin keeps access to check data');
+Features::require('blog');
+ok(true, 'a feature that is on passes the check');
+Features::set('blog', false, $admin);
+refused(fn () => Features::require('blog'), 'a switched-off public feature is not found', App\Core\NotFoundException::class);
+Features::set('eggs', true, $admin);
+Features::set('blog', true, $admin);
+refused(fn () => Features::set('no_such_feature', true, $admin), 'unknown features cannot be stored', InvalidArgumentException::class);
+Auth::actAs($mgr);
+ok(!Auth::can('submissions.view') && !Auth::can('platform.manage'), 'only the Super Admin sees form submissions and platform settings');
+
+// The demo organisation: read-only whatever the role, and deleted without touching anything else.
+$before = ['farms' => (int) DB::value('SELECT COUNT(*) FROM farms'), 'users' => (int) DB::value('SELECT COUNT(*) FROM users'), 'suppliers' => (int) DB::value('SELECT COUNT(*) FROM suppliers')];
+$demoOrg = DB::insert('organisations', ['name' => 'Demo test', 'slug' => 'demo-test', 'currency' => 'PKR', 'is_demo' => 1]);
+App\Services\OrganisationService::ensureDefaults($demoOrg);
+$dFarm = DB::insert('farms', ['organisation_id' => $demoOrg, 'name' => 'Demo farm', 'code' => 'D', 'capacity' => 100]);
+DB::insert('sheds', ['farm_id' => $dFarm, 'name' => 'D1', 'shed_number' => '1', 'shed_type' => 'broiler', 'max_capacity' => 100]);
+DB::insert('suppliers', ['organisation_id' => $demoOrg, 'name' => 'Demo supplier']);
+$dOwner = DB::insert('users', ['organisation_id' => $demoOrg, 'role_id' => $ownerRole, 'name' => 'Demo owner', 'email' => 'demo-owner@t.test', 'password_hash' => 'x']);
+Auth::actAs($dOwner);
+ok(Auth::isDemo(), 'a demo organisation user is recognised');
+ok(Auth::can('sales.view') && !Auth::can('sales.manage') && !Auth::can('farms.manage') && !Auth::can('users.manage'), 'even an owner role is read-only inside the demo');
+Auth::actAs($admin);
+DemoAccount::delete();
+eq(DB::value('SELECT COUNT(*) FROM organisations WHERE id=?', [$demoOrg]), 0, 'deleting the demo removes its organisation');
+eq((int) DB::value('SELECT COUNT(*) FROM farms'), $before['farms'], 'demo farms are removed and no other farm is touched');
+eq((int) DB::value('SELECT COUNT(*) FROM users'), $before['users'], 'demo users are removed and no other user is touched');
+eq((int) DB::value('SELECT COUNT(*) FROM suppliers'), $before['suppliers'], 'demo suppliers are removed and no other supplier is touched');
+eq((int) DB::value('SELECT COUNT(*) FROM units WHERE organisation_id=?', [$demoOrg]), 0, 'demo reference data is removed');
+$orphans = (int) DB::value('SELECT COUNT(*) FROM sheds s LEFT JOIN farms f ON f.id=s.farm_id WHERE f.id IS NULL');
+eq($orphans, 0, 'no orphaned sheds are left behind');
+
+// Plan limits set by the Super Admin
+Tenant::set(1);
+$farms1 = (int) DB::value('SELECT COUNT(*) FROM farms WHERE organisation_id=1 AND deleted_at IS NULL');
+DB::query('UPDATE organisations SET max_farms=? WHERE id=1', [$farms1]);
+refused(fn () => App\Controllers\Admin\Hooks::farmBeforeSave(['name' => 'x'], null), 'a new farm over the plan limit is refused');
+ok(App\Controllers\Admin\Hooks::farmBeforeSave(['name' => 'x'], 5) === ['name' => 'x'], 'editing an existing farm is allowed at the limit');
+DB::query('UPDATE organisations SET max_farms=NULL WHERE id=1');
+ok(App\Controllers\Admin\Hooks::farmBeforeSave(['name' => 'x'], null) === ['name' => 'x'], 'no limit means no refusal');
+
+// Backups
+ok(BackupService::path('../../.env') === null && BackupService::path('x.sql.gz') === null, 'backup downloads only serve real files from the backup folder');
+$bk = BackupService::create('test');
+ok((bool) BackupService::path($bk) && filesize(BackupService::path($bk)) > 1000, 'a backup file is written');
+$sql = implode('', gzfile(BackupService::path($bk)));
+ok(str_contains($sql, 'CREATE TABLE `farms`') && str_contains($sql, 'INSERT INTO `farms`'), 'the backup holds table definitions and data');
+BackupService::delete($bk);
+ok(BackupService::path($bk) === null, 'a backup can be deleted');
+
+// Translation
+App\Core\I18n::set('ar');
+ok(__('Request a Demo') !== 'Request a Demo' && __('Demo Requests') !== 'Demo Requests', 'interface text is translated into Arabic');
+eq(__('Missing key :x', ['x' => 1]), 'Missing key 1', 'untranslated text falls back to English with placeholders filled');
+App\Core\I18n::set('en-GB');
+Auth::actAs($admin);
+Tenant::set(1);
+
 // -------------------------------------------------------------------- Whole-database reconciliation
 section('Reconciliation of all ledgers');
 require __DIR__ . '/reconcile.php';

@@ -90,7 +90,7 @@ class PasswordResetService
         DB::transaction(function () use ($token, $password) {
             $r = self::find($token, true);
             if (!$r) {
-                throw new BusinessRuleException('This reset link has expired or was already used. Request a new one.');
+                throw new BusinessRuleException(__('This reset link has expired or was already used. Request a new one.'));
             }
             $now = date('Y-m-d H:i:s');
             DB::update('users', ['password_hash' => password_hash($password, PASSWORD_DEFAULT), 'must_change_password' => 0, 'password_changed_at' => $now], (int) $r['user_id']);

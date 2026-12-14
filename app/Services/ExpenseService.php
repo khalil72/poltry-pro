@@ -15,14 +15,14 @@ class ExpenseService
         return DB::transaction(function () use ($d) {
             $cat = DB::one('SELECT * FROM expense_categories WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$d['category_id'], Tenant::id()]);
             if (!$cat) {
-                throw new BusinessRuleException('Choose a category.');
+                throw new BusinessRuleException(__('Choose a category.'));
             }
             $farm = ($d['farm_id'] ?? null) ?: null;
             $batch = ($d['batch_id'] ?? null) ?: null;
             if ($batch) {
                 $bf = (int) DB::value('SELECT farm_id FROM batches WHERE id=?', [$batch]);
                 if ($farm && (int) $farm !== $bf) {
-                    throw new BusinessRuleException('That batch belongs to a different farm.');
+                    throw new BusinessRuleException(__('That batch belongs to a different farm.'));
                 }
                 $farm = $bf;
             }
@@ -32,7 +32,7 @@ class ExpenseService
             $amount = round((float) $d['amount'], 2);
             $paid = round((float) ($d['paid_amount'] ?? 0), 2);
             if ($paid > $amount) {
-                throw new BusinessRuleException('The amount paid cannot be more than the expense.');
+                throw new BusinessRuleException(__('The amount paid cannot be more than the expense.'));
             }
             $id = DB::insert('expenses', [
                 'organisation_id' => Tenant::id(), 'expense_date' => $d['expense_date'], 'category_id' => $d['category_id'], 'farm_id' => $farm, 'batch_id' => $batch,
@@ -45,7 +45,7 @@ class ExpenseService
             );
             if ($paid > 0) {
                 if (empty($d['account_id'])) {
-                    throw new BusinessRuleException('Choose the account the expense was paid from.');
+                    throw new BusinessRuleException(__('Choose the account the expense was paid from.'));
                 }
                 PaymentService::record([
                     'doc_type' => 'expense', 'doc_id' => $id, 'amount' => $paid, 'account_id' => $d['account_id'],
@@ -62,13 +62,13 @@ class ExpenseService
         DB::transaction(function () use ($id, $reason, $fromSalary) {
             $x = DB::one('SELECT * FROM expenses WHERE id=? AND organisation_id=? FOR UPDATE', [$id, Tenant::id()]);
             if (!$x || $x['status'] !== 'posted') {
-                throw new BusinessRuleException('This expense is already cancelled.');
+                throw new BusinessRuleException(__('This expense is already cancelled.'));
             }
             if ($x['farm_id'] !== null || Auth::farmIds() !== null) {
                 Auth::assertFarm($x['farm_id'] === null ? null : (int) $x['farm_id']);
             }
             if (!$fromSalary && DB::value("SELECT COUNT(*) FROM salaries WHERE expense_id=? AND status='posted'", [$id])) {
-                throw new BusinessRuleException('This expense comes from a salary payment. Cancel it from Salaries.');
+                throw new BusinessRuleException(__('This expense comes from a salary payment. Cancel it from Salaries.'));
             }
             PaymentService::voidAllFor('expense', $id, 'Expense cancelled');
             FinanceService::reverse('expense', $id);
@@ -83,22 +83,22 @@ class ExpenseService
         return DB::transaction(function () use ($d) {
             $emp = DB::one('SELECT * FROM employees WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$d['employee_id'], Tenant::id()]);
             if (!$emp) {
-                throw new BusinessRuleException('Choose an employee.');
+                throw new BusinessRuleException(__('Choose an employee.'));
             }
             $activeKey = "{$emp['id']}:{$d['period']}";
             if (DB::value('SELECT COUNT(*) FROM salaries WHERE active_key=?', [$activeKey])) {
-                throw new BusinessRuleException("{$emp['name']} has already been paid for {$d['period']}.");
+                throw new BusinessRuleException(__(':name has already been paid for :period.', ['name' => $emp['name'], 'period' => $d['period']]));
             }
             $basic = (float) $d['basic_amount'];
             $allow = (float) ($d['allowances'] ?? 0);
             $deduct = (float) ($d['deductions'] ?? 0);
             $net = round($basic + $allow - $deduct, 2);
             if ($net <= 0) {
-                throw new BusinessRuleException('Net salary must be greater than zero.');
+                throw new BusinessRuleException(__('Net salary must be greater than zero.'));
             }
             $cat = DB::value("SELECT id FROM expense_categories WHERE name='Employee Salaries' AND organisation_id=?", [Tenant::id()]);
             if (!$cat) {
-                throw new BusinessRuleException('Add an expense category named Employee Salaries first.');
+                throw new BusinessRuleException(__('Add an expense category named Employee Salaries first.'));
             }
             $expenseId = self::create([
                 'expense_date' => $d['pay_date'], 'category_id' => $cat, 'farm_id' => $emp['farm_id'],
@@ -118,7 +118,7 @@ class ExpenseService
         DB::transaction(function () use ($id, $reason) {
             $s = DB::one('SELECT * FROM salaries WHERE id=? AND organisation_id=? FOR UPDATE', [$id, Tenant::id()]);
             if (!$s || $s['status'] !== 'posted') {
-                throw new BusinessRuleException('This salary payment is already cancelled.');
+                throw new BusinessRuleException(__('This salary payment is already cancelled.'));
             }
             self::cancel((int) $s['expense_id'], $reason, true);
             DB::update('salaries', ['status' => 'cancelled', 'active_key' => null], $id);

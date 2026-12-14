@@ -191,7 +191,7 @@ class CrudController extends AdminController
             foreach ($r['delete_check'] ?? [] as [$table, $col, $label, $soft]) {
                 $sql = "SELECT COUNT(*) FROM `$table` WHERE `$col`=?" . ($soft ? ' AND deleted_at IS NULL' : '');
                 if (DB::value($sql, [$id])) {
-                    throw new BusinessRuleException("This {$r['singular']} is used by $label, so it cannot be deleted. Mark it inactive instead if you no longer need it.");
+                    throw new BusinessRuleException(__('This :item is used by :used, so it cannot be deleted. Mark it inactive instead if you no longer need it.', ['item' => lc(__($r['singular'])), 'used' => __($label)]));
                 }
             }
             if (!empty($r['soft'])) {

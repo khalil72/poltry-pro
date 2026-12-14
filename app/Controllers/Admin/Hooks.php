@@ -19,10 +19,10 @@ class Hooks
         if ($id) {
             $cur = DB::one('SELECT farm_id, current_bird_count FROM sheds WHERE id=?', [$id]);
             if ((int) $d['max_capacity'] < (int) $cur['current_bird_count']) {
-                throw new BusinessRuleException("This shed holds {$cur['current_bird_count']} birds, so its capacity cannot be set lower than that.");
+                throw new BusinessRuleException(__('This shed holds :n birds, so its capacity cannot be set lower than that.', ['n' => num($cur['current_bird_count'])]));
             }
             if ((int) $d['farm_id'] !== (int) $cur['farm_id'] && $cur['current_bird_count'] > 0) {
-                throw new BusinessRuleException('Move the birds out before assigning this shed to another farm.');
+                throw new BusinessRuleException(__('Move the birds out before assigning this shed to another farm.'));
             }
         }
         return $d;
@@ -122,11 +122,11 @@ class Hooks
         }
         $password = (string) ($d['password'] ?? '');
         if (!$id && $password === '') {
-            throw new BusinessRuleException('Enter a password for the new user.');
+            throw new BusinessRuleException(__('Enter a password for the new user.'));
         }
         if ($password !== '') {
             if (mb_strlen($password) < 8) {
-                throw new BusinessRuleException('Passwords must be at least 8 characters.');
+                throw new BusinessRuleException(__('Passwords must be at least 8 characters.'));
             }
             $d['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
             $d['password_changed_at'] = date('Y-m-d H:i:s');
@@ -136,10 +136,10 @@ class Hooks
         }
         unset($d['password']);
         if ($id === Auth::id() && ($d['status'] ?? '') !== 'active') {
-            throw new BusinessRuleException('You cannot deactivate your own account.');
+            throw new BusinessRuleException(__('You cannot deactivate your own account.'));
         }
         if ($id === Auth::id() && (int) $d['role_id'] !== (int) Auth::user()['role_id']) {
-            throw new BusinessRuleException('You cannot change your own role.');
+            throw new BusinessRuleException(__('You cannot change your own role.'));
         }
         return $d;
     }
@@ -171,7 +171,7 @@ class Hooks
     public static function galleryBeforeSave(array $d, ?int $id): array
     {
         if ($d['media_type'] === 'video' && !youtube_id($d['video_url'] ?? null)) {
-            throw new BusinessRuleException('Enter a valid YouTube link for a video.');
+            throw new BusinessRuleException(__('Enter a valid YouTube link for a video.'));
         }
         return $d;
     }

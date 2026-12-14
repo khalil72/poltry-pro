@@ -16,26 +16,26 @@ class InventoryService
     {
         DB::requireTransaction();
         if ($delta === 0) {
-            throw new BusinessRuleException('Quantity must not be zero.');
+            throw new BusinessRuleException(__('Quantity must not be zero.'));
         }
         $batch = DB::one('SELECT id, batch_code, avg_bird_cost FROM batches WHERE id=? FOR UPDATE', [$batchId]);
         $shed = DB::one('SELECT id, farm_id, name, status, max_capacity, current_bird_count FROM sheds WHERE id=? FOR UPDATE', [$shedId]);
         if (!$batch || !$shed) {
-            throw new BusinessRuleException('That batch or shed no longer exists.');
+            throw new BusinessRuleException(__('That batch or shed no longer exists.'));
         }
         DB::query('INSERT IGNORE INTO bird_inventory (batch_id, shed_id, farm_id, quantity) VALUES (?,?,?,0)', [$batchId, $shedId, $shed['farm_id']]);
         $current = (int) DB::value('SELECT quantity FROM bird_inventory WHERE batch_id=? AND shed_id=? FOR UPDATE', [$batchId, $shedId]);
         $new = $current + $delta;
         if ($new < 0) {
-            throw new BusinessRuleException("Only $current birds of batch {$batch['batch_code']} are in {$shed['name']}, so " . abs($delta) . ' cannot be removed.');
+            throw new BusinessRuleException(__('Only :n birds of batch :batch are in :shed, so :x cannot be removed.', ['n' => num($current), 'batch' => $batch['batch_code'], 'shed' => $shed['name'], 'x' => num(abs($delta))]));
         }
         if ($delta > 0) {
             $free = $shed['max_capacity'] - $shed['current_bird_count'];
             if ($delta > $free) {
-                throw new BusinessRuleException("{$shed['name']} has room for $free more birds (capacity {$shed['max_capacity']}), so $delta cannot be added.");
+                throw new BusinessRuleException(__(':shed has room for :free more birds (capacity :cap), so :x cannot be added.', ['shed' => $shed['name'], 'free' => num($free), 'cap' => num($shed['max_capacity']), 'x' => num($delta)]));
             }
             if ($shed['status'] !== 'active' && !$reversalOf) {
-                throw new BusinessRuleException("{$shed['name']} is not active, so birds cannot be placed in it.");
+                throw new BusinessRuleException(__(':shed is not active, so birds cannot be placed in it.', ['shed' => $shed['name']]));
             }
         }
 
@@ -75,7 +75,7 @@ class InventoryService
         $new = round($stock + $deltaKg, 3);
         if ($new < 0) {
             $name = DB::value('SELECT name FROM feed_products WHERE id=?', [$productId]);
-            throw new BusinessRuleException("Only " . num($stock, 2) . " kg of $name is in stock at this farm, so " . num(abs($deltaKg), 2) . ' kg cannot be removed.');
+            throw new BusinessRuleException(__('Only :n kg of :name is in stock at this farm, so :x kg cannot be removed.', ['n' => num($stock, 2), 'name' => $name, 'x' => num(abs($deltaKg), 2)]));
         }
         $avg = (float) $inv['avg_cost_kg'];
         $cost = $unitCost ?? $avg;
@@ -106,7 +106,7 @@ class InventoryService
         $stock = (int) DB::value('SELECT quantity FROM egg_inventory WHERE farm_id=? FOR UPDATE', [$farmId]);
         $new = $stock + $delta;
         if ($new < 0) {
-            throw new BusinessRuleException("Only " . num($stock) . ' good eggs are in stock at this farm, so ' . num(abs($delta)) . ' cannot be removed.');
+            throw new BusinessRuleException(__('Only :n good eggs are in stock at this farm, so :x cannot be removed.', ['n' => num($stock), 'x' => num(abs($delta))]));
         }
         DB::query('UPDATE egg_inventory SET quantity=? WHERE farm_id=?', [$new, $farmId]);
         DB::insert('egg_transactions', [
@@ -131,7 +131,7 @@ class InventoryService
         $stock = (float) $p['stock_quantity'];
         $new = round($stock + $delta, 3);
         if ($new < 0) {
-            throw new BusinessRuleException("Only " . num($stock, 2) . " of {$p['name']} are in stock, so " . num(abs($delta), 2) . ' cannot be removed.');
+            throw new BusinessRuleException(__('Only :n of :name are in stock, so :x cannot be removed.', ['n' => num($stock, 2), 'name' => $p['name'], 'x' => num(abs($delta), 2)]));
         }
         $avg = (float) $p['avg_cost'];
         $cost = $unitCost ?? $avg;
@@ -179,7 +179,7 @@ class InventoryService
         $available = array_sum(array_column($lots, 'quantity'));
         if ($available + 0.0005 < $qty) {
             $name = DB::value('SELECT name FROM medicines WHERE id=?', [$medicineId]);
-            throw new BusinessRuleException('Only ' . num($available, 2) . " of $name (not expired) is in stock at this farm, so " . num($qty, 2) . ' cannot be used.');
+            throw new BusinessRuleException(__('Only :n of :name (not expired) is in stock at this farm, so :x cannot be used.', ['n' => num($available, 2), 'name' => $name, 'x' => num($qty, 2)]));
         }
         $remaining = $qty;
         $cost = 0.0;
@@ -207,7 +207,7 @@ class InventoryService
             $lot = DB::one('SELECT quantity FROM medicine_lots WHERE id=? FOR UPDATE', [$r['lot_id']]);
             $new = (float) $lot['quantity'] - (float) $r['quantity'];
             if ($new < -0.0005) {
-                throw new BusinessRuleException('Some of this medicine has already been used, so the receipt cannot be reversed.');
+                throw new BusinessRuleException(__('Some of this medicine has already been used, so the receipt cannot be reversed.'));
             }
             DB::update('medicine_lots', ['quantity' => max(0, $new)], (int) $r['lot_id']);
             DB::insert('medicine_transactions', [

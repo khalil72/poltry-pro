@@ -26,7 +26,7 @@ class PurchaseService
             if ($id) {
                 $cur = DB::one('SELECT status, farm_id FROM purchases WHERE id=? FOR UPDATE', [$id]);
                 if (!$cur || $cur['status'] !== 'draft') {
-                    throw new BusinessRuleException('Only draft purchases can be edited.');
+                    throw new BusinessRuleException(__('Only draft purchases can be edited.'));
                 }
                 Auth::assertFarm((int) $cur['farm_id']);
                 DB::update('purchases', [...$h, 'total_amount' => $total], $id);
@@ -54,7 +54,7 @@ class PurchaseService
             $qty = (float) ($l['quantity'] ?? 0);
             $price = (float) ($l['unit_price'] ?? 0);
             if ($qty <= 0 || $price < 0) {
-                throw new BusinessRuleException("Line $n: enter a quantity above zero and a price of zero or more.");
+                throw new BusinessRuleException(__('Line :n: enter a quantity above zero and a price of zero or more.', ['n' => $n]));
             }
             $it = [
                 'item_type' => $type, 'batch_id' => null, 'feed_product_id' => null, 'unit_id' => null, 'medicine_id' => null, 'product_id' => null,
@@ -65,11 +65,11 @@ class PurchaseService
             switch ($type) {
                 case 'chick':
                     if ($qty != (int) $qty) {
-                        throw new BusinessRuleException("Line $n: birds must be a whole number.");
+                        throw new BusinessRuleException(__('Line :n: birds must be a whole number.', ['n' => $n]));
                     }
                     $b = DB::one("SELECT id, batch_code, farm_id FROM batches WHERE id=? AND status='active' AND deleted_at IS NULL", [$ref]);
                     if (!$b || (int) $b['farm_id'] !== $farmId) {
-                        throw new BusinessRuleException("Line $n: choose an active batch at this farm.");
+                        throw new BusinessRuleException(__('Line :n: choose an active batch at this farm.', ['n' => $n]));
                     }
                     $it['batch_id'] = $ref;
                     $it['description'] = "Birds for batch {$b['batch_code']}";
@@ -77,20 +77,20 @@ class PurchaseService
                 case 'feed':
                     $f = DB::one('SELECT id, name, default_unit_id FROM feed_products WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$ref, Tenant::id()]);
                     if (!$f) {
-                        throw new BusinessRuleException("Line $n: choose a feed product.");
+                        throw new BusinessRuleException(__('Line :n: choose a feed product.', ['n' => $n]));
                     }
                     $it['feed_product_id'] = $ref;
                     $it['unit_id'] = (int) ($l['unit_id'] ?? 0) ?: (int) $f['default_unit_id'];
                     $u = DB::one('SELECT symbol FROM units WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$it['unit_id'], Tenant::id()]);
                     if (!$u) {
-                        throw new BusinessRuleException("Line $n: choose a unit.");
+                        throw new BusinessRuleException(__('Line :n: choose a unit.', ['n' => $n]));
                     }
                     $it['description'] = "{$f['name']} ({$u['symbol']})";
                     break;
                 case 'medicine':
                     $m = DB::one('SELECT id, name FROM medicines WHERE id=? AND deleted_at IS NULL AND organisation_id=?', [$ref, Tenant::id()]);
                     if (!$m) {
-                        throw new BusinessRuleException("Line $n: choose a medicine.");
+                        throw new BusinessRuleException(__('Line :n: choose a medicine.', ['n' => $n]));
                     }
                     $it['medicine_id'] = $ref;
                     $it['description'] = $m['name'];
@@ -98,7 +98,7 @@ class PurchaseService
                 case 'product':
                     $p = DB::one('SELECT id, name FROM products WHERE id=? AND track_stock=1 AND deleted_at IS NULL AND organisation_id=?', [$ref, Tenant::id()]);
                     if (!$p) {
-                        throw new BusinessRuleException("Line $n: choose a product with stock tracking switched on.");
+                        throw new BusinessRuleException(__('Line :n: choose a product with stock tracking switched on.', ['n' => $n]));
                     }
                     $it['product_id'] = $ref;
                     $it['description'] = $p['name'];
@@ -107,17 +107,17 @@ class PurchaseService
                 case 'other':
                     $it['description'] = trim((string) ($l['description'] ?? ''));
                     if ($it['description'] === '') {
-                        throw new BusinessRuleException("Line $n: describe what was bought.");
+                        throw new BusinessRuleException(__('Line :n: describe what was bought.', ['n' => $n]));
                     }
                     break;
                 default:
-                    throw new BusinessRuleException("Line $n: choose an item type.");
+                    throw new BusinessRuleException(__('Line :n: choose an item type.', ['n' => $n]));
             }
             $it['description'] = mb_substr($it['description'], 0, 255);
             $out[] = $it;
         }
         if (!$out) {
-            throw new BusinessRuleException('Add at least one item.');
+            throw new BusinessRuleException(__('Add at least one item.'));
         }
         return $out;
     }
@@ -128,7 +128,7 @@ class PurchaseService
         DB::transaction(function () use ($id) {
             $p = DB::one('SELECT * FROM purchases WHERE id=? FOR UPDATE', [$id]);
             if (!$p || $p['status'] !== 'draft') {
-                throw new BusinessRuleException('Only draft purchases can be confirmed.');
+                throw new BusinessRuleException(__('Only draft purchases can be confirmed.'));
             }
             Auth::assertFarm((int) $p['farm_id']);
             $farm = (int) $p['farm_id'];
@@ -178,7 +178,7 @@ class PurchaseService
         DB::transaction(function () use ($id, $reason) {
             $p = DB::one('SELECT * FROM purchases WHERE id=? FOR UPDATE', [$id]);
             if (!$p || $p['status'] === 'cancelled') {
-                throw new BusinessRuleException('This purchase is already cancelled.');
+                throw new BusinessRuleException(__('This purchase is already cancelled.'));
             }
             Auth::assertFarm((int) $p['farm_id']);
             if ($p['status'] === 'confirmed') {

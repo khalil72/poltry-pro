@@ -18,7 +18,7 @@ $script = in_array(locale(), ['ar', 'ur'], true) ? 'script-arabic' : (locale() =
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="csrf-token" content="<?= e(Csrf::token()) ?>">
-<title><?= e($title ?? __('Admin')) ?> | <?= e(setting('company_name', config('app.name'))) ?></title>
+<title><?= e(isset($title) ? __($title) : __('Admin')) ?> | <?= e(setting('company_name', config('app.name'))) ?></title>
 <script>try{document.documentElement.setAttribute('data-bs-theme',localStorage.getItem('pp-theme')||'light')}catch(e){}</script>
 <link rel="stylesheet" href="<?= e(asset('fonts/fonts.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset(is_rtl() ? 'vendor/bootstrap/css/bootstrap.rtl.min.css' : 'vendor/bootstrap/css/bootstrap.min.css')) ?>">
@@ -52,7 +52,7 @@ $script = in_array(locale(), ['ar', 'ur'], true) ? 'script-arabic' : (locale() =
   <div class="main">
     <header class="topbar">
       <button class="btn btn-icon" id="sidebarToggle" type="button" aria-label="<?= e(__('Toggle navigation')) ?>"><i class="bi bi-list"></i></button>
-      <div class="topbar-title"><?= e($title ?? '') ?></div>
+      <div class="topbar-title"><?= e(isset($title) ? __($title) : '') ?></div>
       <div class="ms-auto d-flex align-items-center gap-1">
         <?php if ($org): ?>
           <?php if ($isSuper): ?>
@@ -87,23 +87,23 @@ $script = in_array(locale(), ['ar', 'ur'], true) ? 'script-arabic' : (locale() =
             <?php if ($alerts): ?><span class="bell-dot"><?= count($alerts) > 9 ? '9+' : count($alerts) ?></span><?php endif; ?>
           </button>
           <div class="dropdown-menu dropdown-menu-end alert-menu">
-            <div class="dropdown-header">Alerts</div>
+            <div class="dropdown-header"><?= e(__('Alerts')) ?></div>
             <?php foreach (array_slice($alerts, 0, 12) as $a): ?>
               <a class="dropdown-item alert-item" href="<?= e(url($a['url'])) ?>">
                 <i class="bi <?= e($a['icon']) ?> text-<?= e($a['level']) ?>"></i><span><?= e($a['text']) ?></span>
               </a>
             <?php endforeach; ?>
-            <?php if (!$alerts): ?><div class="px-3 py-2 text-body-secondary small">Nothing needs attention right now.</div><?php endif; ?>
+            <?php if (!$alerts): ?><div class="px-3 py-2 text-body-secondary small"><?= e(__('Nothing needs attention right now.')) ?></div><?php endif; ?>
           </div>
         </div>
         <div class="dropdown">
           <button class="btn user-chip" data-bs-toggle="dropdown" type="button">
             <span class="avatar"><?= e(mb_strtoupper(mb_substr($user['name'], 0, 1))) ?></span>
-            <span class="d-none d-md-inline text-start lh-sm"><span class="d-block fw-semibold small"><?= e($user['name']) ?></span><span class="d-block text-body-secondary" style="font-size:.72rem"><?= e($user['role_name']) ?></span></span>
+            <span class="d-none d-md-inline text-start lh-sm"><span class="d-block fw-semibold small"><?= e($user['name']) ?></span><span class="d-block text-body-secondary" style="font-size:.72rem"><?= e(__($user['role_name'])) ?></span></span>
           </button>
           <div class="dropdown-menu dropdown-menu-end">
-            <a class="dropdown-item" href="<?= e(url('admin/profile')) ?>"><i class="bi bi-person me-2"></i>My profile</a>
-            <form method="post" action="<?= e(url('admin/logout')) ?>"><?= csrf_field() ?><button class="dropdown-item"><i class="bi bi-box-arrow-right me-2"></i>Sign out</button></form>
+            <a class="dropdown-item" href="<?= e(url('admin/profile')) ?>"><i class="bi bi-person me-2"></i><?= e(__('My profile')) ?></a>
+            <form method="post" action="<?= e(url('admin/logout')) ?>"><?= csrf_field() ?><button class="dropdown-item"><i class="bi bi-box-arrow-right me-2"></i><?= e(__('Sign out')) ?></button></form>
           </div>
         </div>
       </div>
@@ -113,7 +113,7 @@ $script = in_array(locale(), ['ar', 'ur'], true) ? 'script-arabic' : (locale() =
         <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 py-2" role="status"><i class="bi bi-eye" aria-hidden="true"></i><div class="flex-grow-1"><strong><?= e(__('Live demo')) ?>:</strong> <?= e(__('You are looking at sample data in read-only mode. Nothing you do here changes any real farm.')) ?></div><a class="btn btn-sm btn-primary" href="<?= e(demo_url()) ?>"><?= e(__('Request a Demo')) ?></a></div>
       <?php endif; ?>
       <?php if (!empty($user['must_change_password'])): ?>
-        <div class="alert alert-warning d-flex align-items-center gap-2"><i class="bi bi-shield-exclamation"></i><div>You are using the default password. <a href="<?= e(url('admin/profile')) ?>" class="alert-link">Change it now</a> before going live.</div></div>
+        <div class="alert alert-warning d-flex align-items-center gap-2"><i class="bi bi-shield-exclamation"></i><div><?= __h('You are using the default password. :link before going live.', ['link' => '<a href="' . e(url('admin/profile')) . '" class="alert-link">' . e(__('Change it now')) . '</a>']) ?></div></div>
       <?php endif; ?>
       <?= $content ?>
     </main>

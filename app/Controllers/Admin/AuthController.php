@@ -41,7 +41,7 @@ class AuthController extends AdminController
             Session::put('_dev_reset_link', $link);
         }
         // The same reply every time, so this form cannot be used to find out who has an account.
-        flash('success', 'If that email belongs to an active account, a reset link is on its way. It works for ' . config('app.password_reset_minutes') . ' minutes.');
+        flash('success', __('If that email belongs to an active account, a reset link is on its way. It works for :n minutes.', ['n' => (int) config('app.password_reset_minutes')]));
         redirect('admin/forgot-password');
     }
 
@@ -57,13 +57,13 @@ class AuthController extends AdminController
         $token = (string) ($_POST['token'] ?? '');
         $password = (string) ($_POST['password'] ?? '');
         if (mb_strlen($password) < 8) {
-            throw new BusinessRuleException('Passwords must be at least 8 characters.');
+            throw new BusinessRuleException(__('Passwords must be at least 8 characters.'));
         }
         if ($password !== ($_POST['password_confirm'] ?? '')) {
-            throw new BusinessRuleException('The new passwords do not match.');
+            throw new BusinessRuleException(__('The new passwords do not match.'));
         }
         PasswordResetService::reset($token, $password);
-        flash('success', 'Your password was changed. Sign in with your new password.');
+        flash('success', __('Your password was changed. Sign in with your new password.'));
         redirect('admin/login');
     }
 
@@ -78,7 +78,7 @@ class AuthController extends AdminController
         $byEmail = (int) DB::value('SELECT COUNT(*) FROM login_attempts WHERE email=? AND attempted_at>?', [$email, $since]);
         $byIp = (int) DB::value('SELECT COUNT(*) FROM login_attempts WHERE ip_address=? AND attempted_at>?', [$ip, $since]);
         if ($byEmail >= config('app.login_max_attempts') || $byIp >= config('app.login_max_attempts') * 4) {
-            throw new BusinessRuleException('Too many failed sign-ins. Try again in ' . config('app.login_lock_minutes') . ' minutes.');
+            throw new BusinessRuleException(__('Too many failed sign-ins. Try again in :n minutes.', ['n' => (int) config('app.login_lock_minutes')]));
         }
 
         $user = DB::one("SELECT u.id, u.password_hash, u.organisation_id, u.locale, r.slug role_slug, o.status org_status, o.locale org_locale FROM users u JOIN roles r ON r.id=u.role_id
@@ -88,7 +88,7 @@ class AuthController extends AdminController
         $hash = $user['password_hash'] ?? '$2y$10$usesomesillystringforsalt$0000000000000000000000000000000';
         if (!password_verify($password, $hash) || !$user) {
             DB::insert('login_attempts', ['email' => mb_substr($email, 0, 160), 'ip_address' => $ip, 'attempted_at' => date('Y-m-d H:i:s')]);
-            throw new BusinessRuleException('That email or password is not correct.');
+            throw new BusinessRuleException(__('That email or password is not correct.'));
         }
 
         if ($user['role_slug'] !== 'super_admin' && $user['org_status'] !== 'active') {
@@ -142,7 +142,7 @@ class AuthController extends AdminController
         $id = Auth::id();
         $d = Validator::check($_POST, ['name' => 'required|max:120', 'phone' => 'phone'], []);
         DB::update('users', $d, $id);
-        flash('success', 'Profile updated.');
+        flash('success', __('Profile updated.'));
         redirect('admin/profile');
     }
 
@@ -151,20 +151,20 @@ class AuthController extends AdminController
         $user = Auth::user();
         $new = (string) ($_POST['password'] ?? '');
         if (!password_verify((string) ($_POST['current_password'] ?? ''), $user['password_hash'])) {
-            throw new BusinessRuleException('Your current password is not correct.');
+            throw new BusinessRuleException(__('Your current password is not correct.'));
         }
         if (mb_strlen($new) < 8) {
-            throw new BusinessRuleException('Passwords must be at least 8 characters.');
+            throw new BusinessRuleException(__('Passwords must be at least 8 characters.'));
         }
         if ($new !== ($_POST['password_confirm'] ?? '')) {
-            throw new BusinessRuleException('The new passwords do not match.');
+            throw new BusinessRuleException(__('The new passwords do not match.'));
         }
         $now = date('Y-m-d H:i:s');
         DB::update('users', ['password_hash' => password_hash($new, PASSWORD_DEFAULT), 'must_change_password' => 0, 'password_changed_at' => $now], (int) $user['id']);
         session_regenerate_id(true);
         $_SESSION['pw_at'] = $now;
         Activity::log('password_change', 'user', (int) $user['id']);
-        flash('success', 'Password changed.');
+        flash('success', __('Password changed.'));
         redirect('admin/profile');
     }
 }

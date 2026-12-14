@@ -6,6 +6,10 @@ if (PHP_SAPI !== 'cli') {
     exit('Run this from the command line.');
 }
 require dirname(__DIR__) . '/app/bootstrap.php';
+// PP_TEST_DB points the checks at a test copy instead of the database in .env (the site under test must use the same one).
+if (getenv('PP_TEST_DB')) {
+    $_ENV['DB_DATABASE'] = getenv('PP_TEST_DB');
+}
 
 use App\Core\Database as DB;
 
@@ -87,8 +91,8 @@ $off = "off$stamp@poultrypro.test";
 $oldPw = 'OldPass1234';
 $newPw = 'NewPass5678';
 $role = (int) DB::value("SELECT id FROM roles WHERE slug='viewer'");
-$uid = DB::insert('users', ['role_id' => $role, 'name' => 'Reset Test', 'email' => $email, 'password_hash' => password_hash($oldPw, PASSWORD_DEFAULT)]);
-$offId = DB::insert('users', ['role_id' => $role, 'name' => 'Off', 'email' => $off, 'status' => 'inactive', 'password_hash' => password_hash($oldPw, PASSWORD_DEFAULT)]);
+$uid = DB::insert('users', ['organisation_id' => 1, 'role_id' => $role, 'name' => 'Reset Test', 'email' => $email, 'password_hash' => password_hash($oldPw, PASSWORD_DEFAULT)]);
+$offId = DB::insert('users', ['organisation_id' => 1, 'role_id' => $role, 'name' => 'Off', 'email' => $off, 'status' => 'inactive', 'password_hash' => password_hash($oldPw, PASSWORD_DEFAULT)]);
 DB::query("DELETE FROM password_resets WHERE ip_address IN ('127.0.0.1','::1')");
 $adminHash = DB::value("SELECT password_hash FROM users WHERE email='admin@poultrypro.test'");
 
@@ -141,9 +145,11 @@ try {
         ok($stored === hash('sha256', $token) && $stored !== $token, 'only a hash of the token is stored');
 
         echo "Using the link\n";
+        // Links are built from APP_URL on purpose (never from the Host header), so send their path to the server under test.
+        $local = fn (string $l) => $base . strstr($l, '/admin/reset-password');
         $session = new C($base);
         ok($session->login($email, $oldPw), 'old password works before the reset');
-        $c->go($link);
+        $c->go($local($link));
         ok($c->code === 200 && str_contains($c->body, 'name="password_confirm"'), 'a valid link opens the form');
         $relative = 'admin/reset-password?token=' . $token;
         $post = fn ($t, $a, $b) => $c->form($relative, 'admin/reset-password', ['token' => $t, 'password' => $a, 'password_confirm' => $b]);
@@ -183,9 +189,9 @@ try {
         $first = $c->devLink();
         $c->forgot($email);
         $second = $c->devLink();
-        $c->go(str_replace($base . '/', '', $first));
+        $c->go($local($first));
         ok(str_contains($c->body, 'expired or was already used'), 'a newer request cancels the earlier link');
-        $c->go(str_replace($base . '/', '', $second));
+        $c->go($local($second));
         ok(str_contains($c->body, 'name="password_confirm"'), 'the newest link works');
         $c->forgot($email);
         $c->forgot($email);

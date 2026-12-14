@@ -56,7 +56,7 @@ class DocumentController extends AdminController
     {
         $sale = $this->scoped('sales', (int) $id);
         if ($sale['status'] !== 'draft') {
-            throw new BusinessRuleException('Only draft invoices can be edited.');
+            throw new BusinessRuleException(__('Only draft invoices can be edited.'));
         }
         $items = DB::all('SELECT * FROM sale_items WHERE sale_id=?', [$sale['id']]);
         $this->view('admin/sales/form', ['title' => 'Edit ' . $sale['invoice_no'], 'sale' => $sale, 'items' => $items, 'lk' => $this->lookups()]);
@@ -101,7 +101,7 @@ class DocumentController extends AdminController
     {
         $this->scoped('sales', (int) $id);
         SaleService::confirm((int) $id);
-        flash('success', 'Invoice confirmed and stock updated.');
+        flash('success', __('Invoice confirmed and stock updated.'));
         redirect("admin/sales/$id");
     }
 
@@ -114,6 +114,7 @@ class DocumentController extends AdminController
     public function salePdf(string $id): void
     {
         $sale = $this->scoped('sales', (int) $id);
+        PdfService::useSupportedLocale();
         PdfService::stream(View::render('admin/sales/invoice', [...$this->saleData($sale), 'print' => false]), $sale['invoice_no'] . '.pdf');
     }
 
@@ -127,7 +128,7 @@ class DocumentController extends AdminController
     {
         $p = $this->scoped('purchases', (int) $id);
         if ($p['status'] !== 'draft') {
-            throw new BusinessRuleException('Only draft purchases can be edited.');
+            throw new BusinessRuleException(__('Only draft purchases can be edited.'));
         }
         $items = DB::all('SELECT * FROM purchase_items WHERE purchase_id=?', [$p['id']]);
         $this->view('admin/purchases/form', ['title' => 'Edit ' . $p['purchase_no'], 'purchase' => $p, 'items' => $items, 'lk' => $this->lookups()]);
@@ -171,7 +172,7 @@ class DocumentController extends AdminController
     {
         $this->scoped('purchases', (int) $id);
         PurchaseService::confirm((int) $id);
-        flash('success', 'Purchase confirmed and stock updated.');
+        flash('success', __('Purchase confirmed and stock updated.'));
         redirect("admin/purchases/$id");
     }
 
@@ -184,6 +185,7 @@ class DocumentController extends AdminController
     public function purchasePdf(string $id): void
     {
         $p = $this->scoped('purchases', (int) $id);
+        PdfService::useSupportedLocale();
         PdfService::stream(View::render('admin/purchases/print', [...$this->purchaseData($p), 'print' => false]), $p['purchase_no'] . '.pdf');
     }
 
@@ -193,7 +195,7 @@ class DocumentController extends AdminController
         $amount = (float) Request::input('paid_amount', 0);
         if ($amount > 0) {
             if (!Request::input('account_id')) {
-                throw new BusinessRuleException('Choose the account for the amount paid.');
+                throw new BusinessRuleException(__('Choose the account for the amount paid.'));
             }
             PaymentService::record([
                 'doc_type' => $type, 'doc_id' => $id, 'amount' => $amount, 'account_id' => (int) Request::input('account_id'),
@@ -215,7 +217,7 @@ class DocumentController extends AdminController
         $docId = Request::int('doc_id');
         $date = (string) Request::input('payment_date') ?: date('Y-m-d');
         if (!\DateTime::createFromFormat('Y-m-d', $date)) {
-            throw new BusinessRuleException('Enter a valid payment date.');
+            throw new BusinessRuleException(__('Enter a valid payment date.'));
         }
         PaymentService::record([
             'doc_type' => $type, 'doc_id' => $docId, 'amount' => Request::input('amount'), 'account_id' => Request::int('account_id'),
@@ -223,7 +225,7 @@ class DocumentController extends AdminController
             'reference_no' => mb_substr((string) Request::input('reference_no', ''), 0, 80) ?: null,
             'notes' => mb_substr((string) Request::input('notes', ''), 0, 255) ?: null,
         ]);
-        flash('success', 'Payment recorded.');
+        flash('success', __('Payment recorded.'));
         $back = match ($type) { 'sale' => "admin/sales/$docId", 'purchase' => "admin/purchases/$docId", default => 'admin/expenses' };
         redirect($back);
     }

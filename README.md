@@ -1,9 +1,11 @@
-# PoultryPro: Poultry Farm Website and Management ERP
+# PoultryPro: Poultry Farm Management Software
 
-A public business website and a farm management system, built with PHP 8.2 and MySQL, sharing one database.
+A multi-organisation poultry farm management system with its own public marketing website, built with PHP 8.2 and MySQL.
 
-- **Website:** landing page, about, farms, products, services, facilities, gallery, blog, contact and quote forms. All content is editable from the admin panel.
-- **ERP:** farms, sheds, batches, bird stock, feed, eggs, mortality, medicine and vaccination, purchases, sales, expenses, customers, suppliers, employees, accounting, 15 reports with PDF, Excel and print output.
+- **Farm software:** farms, sheds, batches and flocks, bird stock, feed, eggs, weights, mortality, medicine, treatments and vaccination schedules, purchases, sales, expenses, payments, cash and bank accounts, employees and salaries, and 15 reports with PDF, Excel and print output.
+- **SaaS platform:** separate organisations with isolated data, roles and farm-level access, plan limits and subscription fields, platform feature switches, a read-only live demo account, an activity log, and database backups.
+- **Public website:** landing page with a product tour video, features, solutions, pricing, about, FAQ, guides (blog), legal pages, a Request a Demo form and a Contact form. Submissions are stored in the admin panel. Nothing is emailed.
+- **Languages:** English (UK), English (US), Arabic, Urdu, Hindi, Spanish and French, with right-to-left layouts for Arabic and Urdu. Accounting currencies: GBP, SAR, AED, PKR and USD.
 
 ## Requirements
 
@@ -21,62 +23,65 @@ The project folder already includes `vendor/`, so Composer is not required.
 2. Start Apache and MySQL from the XAMPP control panel.
 3. In phpMyAdmin, create a database named `poultrypro` with collation `utf8mb4_unicode_ci`.
 4. Import **one** of these from the `database` folder:
-   - `poultrypro_full.sql`: schema and five months of demo data
+   - `poultrypro_full.sql`: schema and five months of sample farm activity, for trying the software
    - `poultrypro_clean.sql`: schema and only what a real installation needs
 5. Copy `.env.example` to `.env` if it is not there, and set your database details.
 6. Open http://localhost/umar/PoultryPro/ for the website and http://localhost/umar/PoultryPro/admin/login for the admin panel.
 
-## Accounts
+## Accounts in the imports
 
 | Role | Email | Password | Included in |
 |---|---|---|---|
 | Super Admin | admin@poultrypro.test | Admin@12345 | both imports |
-| Farm Manager (Riverside only) | manager@poultrypro.test | Demo@12345 | demo only |
-| Accountant | accountant@poultrypro.test | Demo@12345 | demo only |
-| Farm Staff (Riverside only) | staff@poultrypro.test | Demo@12345 | demo only |
-| Viewer | viewer@poultrypro.test | Demo@12345 | demo only |
+| Farm Manager (Riverside only) | manager@poultrypro.test | Demo@12345 | full only |
+| Accountant | accountant@poultrypro.test | Demo@12345 | full only |
+| Staff (Riverside only) | staff@poultrypro.test | Demo@12345 | full only |
+| Viewer | viewer@poultrypro.test | Demo@12345 | full only |
 
-The admin panel shows a warning until the default admin password is changed under **My profile**.
+Change the Super Admin password under **My profile** straight after importing. The admin panel shows a warning until you do.
 
-## Deploy to a live server
+## Deploying and upgrading
 
-1. Import `database/poultrypro_clean.sql` into a new database. Do not use the demo data.
-2. Upload the project. Either point the domain's document root at `public/` (best), or keep the root `.htaccess`, which sends all requests to `public/`.
-3. Create `.env` with your real database details and:
-   ```
-   APP_ENV=production
-   APP_DEBUG=false
-   APP_URL=https://your-domain.example
-   MAIL_DRIVER=mail
-   MAIL_FROM=no-reply@your-domain.example
-   ```
-4. Make `storage/` and `public/assets/uploads/` writable by the web server.
-5. Use HTTPS. Session cookies are marked secure automatically when it is on.
-6. Sign in, change the admin password, then fill in **Website content** with your real company details.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). In short:
 
-### Before you publish, replace the sample content
+- New server: import `poultrypro_clean.sql`, set `.env` for production, use HTTPS.
+- Existing database: back it up, then run `php database/upgrade.php` after every deployment. It applies new migrations, adds new roles and permissions and is safe to run more than once.
+- The live demo account is not in either import. Create it from **Administration > Platform**.
 
-The clean import still contains sample website copy. Check each of these:
+Other guides:
 
-- **Company details:** name, phone, WhatsApp, email, address and map are placeholders.
-- **Statistics:** birds, farms, customers and years on the homepage are examples. Enter your real numbers.
-- **About text:** the history, mission and standards describe a fictional farm.
-- **Photos:** see the credits below. Replace them with photos of your own farm when you can, because stock photos are not your facilities.
+- [docs/QA-REPORT.md](docs/QA-REPORT.md): what was tested, the results, and what was not tested
+- [docs/ADSENSE.md](docs/ADSENSE.md): preparing the site for a Google AdSense application
 
-The demo import also contains made-up testimonials, which should never go live.
+## Super Admin controls
 
-### Email
+Only the Super Admin role can reach these. Other roles are refused on the server, not just hidden in the menu.
 
-Contact, quote and inquiry messages are saved to **Website > Messages**, so check that page or the bell icon for new messages. They are not emailed.
+| Page | What it does |
+|---|---|
+| Administration > Platform > Features | Switch modules (eggs, feed, health, sales, reports and so on) and website features (blog, translator, demo form, contact form, advertising, live demo login) on or off for every organisation. A switched-off feature disappears from menus, its pages and actions are refused, and its public pages return "not found". |
+| Administration > Platform > Live demo account | Create, rebuild or delete the read-only demo organisation with sample data. |
+| Administration > Platform > Backups | Make, download and delete database backups. |
+| Website > Demo Requests, Contact Messages | Read submissions, set status (New, Contacted, In Progress, Completed), add internal notes, filter by date and status, search, export CSV. |
+| Administration > Organisations, Users, Roles | Organisations with plan, subscription status and farm and user limits; users; role permissions. |
+| Website content | Brand, public contact email, SEO, social links, pricing and advertising settings. |
 
-Forgotten-password links are the only email the app sends:
+## Live demo
 
-- **On a live server**, set `APP_URL`, `MAIL_DRIVER=mail` and `MAIL_FROM` in `.env`. PHP's `mail()` must be able to send from your server. Test it by requesting a reset for your own account. If mail fails, the failure is written to `storage/logs/php-error.log`, and an administrator can set a new password under **Users**.
-- **On XAMPP**, `MAIL_DRIVER=log` writes emails to `storage/logs/mail.log`, and the forgot-password page shows the link directly. That on-screen link only appears when `APP_ENV=local` and `APP_DEBUG=true`.
+The website's **Try the live demo** button signs visitors in to a separate demo organisation filled with sample data. Real customer data can never appear there:
 
-### Upgrading a database from before 2 November 2026
+- The demo organisation can only see its own records, like every organisation.
+- Every permission except viewing is refused inside it, and the router refuses any change (any non-GET request) apart from signing out and changing language.
+- It has no access to users, roles, settings, form submissions or platform pages.
+- Its sign-in user cannot request a password reset.
 
-Run `database/migrations/2026_11_02_password_resets.sql` once. The import files already include it.
+## Multilingual
+
+Interface text is translated through `__('English text')`. Catalogues are in `resources/lang/{code}.php` (`en-US.php` only holds US spellings). Each user picks a language, and organisations have a default.
+
+Not translated: the guides (blog articles) and the legal pages are published in English, and say so. Records you type in, such as farm names or expense categories, stay as entered.
+
+PDF downloads in Arabic, Urdu and Hindi are produced in English, because the PDF library cannot lay out right-to-left text or Devanagari correctly. The **Print** view of every document and report is fully translated, and the browser's "Save as PDF" makes a correct PDF from it.
 
 ## How the numbers work
 
@@ -121,43 +126,58 @@ Known simplifications: there is no double-entry general ledger or balance sheet,
 
 | Role | Farms | Can do |
 |---|---|---|
-| Super Admin | all | everything |
-| Farm Manager | assigned | sheds, batches, stock, feed, eggs, mortality, medicine, vaccination, operational reports |
-| Accountant | all | purchases, sales, expenses, payments, accounts, salaries, customers, suppliers, all reports |
-| Farm Staff | assigned | enter feed consumption, eggs and mortality |
-| Viewer | all | read only |
+| Super Admin | all, in every organisation | everything, including the platform pages |
+| Organisation Owner | all in their organisation | everything inside one organisation: farms, users, money and settings |
+| Farm Manager | assigned | sheds, batches, stock, production, health and mortality |
+| Supervisor | assigned | daily feed, eggs, weights and mortality |
+| Veterinarian | assigned | treatments, vaccinations, mortality and weights |
+| Accountant | all in their organisation | purchases, sales, expenses, payments and financial reports |
+| Staff | assigned | daily entries: feed, eggs, weights and mortality |
+| Viewer | all in their organisation | read only |
 
-Permissions are checked on the server for every route, and routes in the admin group cannot be registered without one. Farm limits apply to lists, single records, form choices and postings. Roles can be changed under **Administration > Roles**.
+Permissions are checked on the server for every route, and routes in the admin group cannot be registered without one. Farm limits apply to lists, single records, form choices and postings. Role permissions can be changed under **Administration > Roles**.
 
 ## Project layout
 
 ```
-app/Core          router, database, auth, CSRF, validation, uploads, data tables
+app/Core          router, database, auth, tenant scoping, i18n, CSRF, validation, uploads, data tables
 app/Controllers   Admin/CrudController runs most modules from config/resources.php
-app/Services      all stock and money logic: Inventory, Finance, Payment, Sale, Purchase, Operations ...
-app/Models        read models
-config/           app.php, database.php, resources.php (modules), navigation.php
+app/Services      stock and money logic, plus Features, DemoAccount, BackupService, Ads, Seo
+config/           app, database, resources (modules), navigation, features, locales, countries
 public/           web root: index.php, assets, uploads
+resources/lang    translation catalogues
 resources/views   layouts, components, website, admin
 routes/           web.php, admin.php
-storage/          logs, private receipts, cache (not web accessible)
-database/         schema.sql, seed.sql, full and clean imports, seeders
-tests/            run.php, http.php, reconcile.php
+storage/          logs, backups, private receipts, cache (not web accessible)
+database/         schema.sql, migrations, seeders, imports, upgrade, backup and restore scripts
+tests/            run.php, http.php, password_reset.php
 ```
 
 To add a simple module, add an entry to `config/resources.php` and a line to `config/navigation.php`. It gets search, filters, pagination, forms, validation, permissions and activity logging automatically.
 
+## Command line
+
+On XAMPP, use `C:\xampp\php\php.exe` in place of `php`.
+
+```
+php database/upgrade.php                       # bring an existing database up to date (back it up first)
+php database/backup.php                        # gzipped SQL backup to storage/backups
+php database/restore.php <file.sql.gz> --yes   # REPLACES every table; takes a safety backup first
+php database/seed.php --demo                   # rebuild the database with sample data (ERASES it; refused in production)
+php database/seed.php                          # rebuild with base data only (ERASES it)
+```
+
+All of them accept `--database=name` to work on a database other than the one in `.env`.
+
 ## Tests
 
 ```
-php tests/run.php                  # business rules, on a throwaway poultrypro_test database
-php tests/http.php [base-url]      # end to end over HTTP: needs the demo data, and writes test records
-php tests/password_reset.php       # forgotten passwords over HTTP, using a temporary user
-php database/seed.php --demo       # rebuild the database with demo data (ERASES it; refused in production)
-php database/seed.php              # rebuild with base data only
+php tests/run.php                              # business rules, on a throwaway poultrypro_test database
+php tests/http.php [base-url]                  # end to end over HTTP: needs the sample data, and writes test records
+php tests/password_reset.php [base-url]        # forgotten passwords over HTTP, using a temporary user
 ```
 
-On XAMPP, use `C:\xampp\php\php.exe` in place of `php`.
+`http.php` and `password_reset.php` write to the database the site under test uses. Run them against a copy, never against real data: serve the copy, set `PP_TEST_DB` to its name and pass its address, for example `PP_TEST_DB=pp_copy php tests/http.php http://localhost:8099`.
 
 ## Updating dependencies
 
@@ -179,7 +199,9 @@ The SVG files are best for print and signs because they scale to any size. The l
 
 Uploading a logo or browser icon under **Website content > Brand** replaces these on the website, admin panel and printed documents.
 
-## Photo credits
+## Media credits
+
+The product tour video and the software screenshots on the website were recorded from the sample data, not from a real farm.
 
 Photos in `public/assets/images/site` come from [Pexels](https://www.pexels.com) and are used under the [Pexels License](https://www.pexels.com/license/). Pexels photo numbers:
 
@@ -194,5 +216,3 @@ Photos in `public/assets/images/site` come from [Pexels](https://www.pexels.com)
 | hen-white | 58902 | eggs-nest | 20779606 |
 | hen-yard | 2104056 | eggs-white | 7034135 |
 | hen-cage | 6472465 | eggs-carton | 6287569 |
-#   p o l t r y - p r o  
- 

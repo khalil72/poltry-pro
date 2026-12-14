@@ -17,7 +17,7 @@ class ReportService
     {
         $fin = 'reports_financial.view';
         $ops = 'reports.view';
-        return [
+        $defs = [
             'farm-performance' => ['title' => 'Farm performance', 'perm' => $ops, 'icon' => 'bi-buildings', 'filters' => ['date', 'farm'], 'build' => [self::class, 'farmPerformance']],
             'shed-performance' => ['title' => 'Shed performance', 'perm' => $ops, 'icon' => 'bi-house-door', 'filters' => ['date', 'farm'], 'build' => [self::class, 'shedPerformance']],
             'bird-inventory' => ['title' => 'Bird inventory', 'perm' => $ops, 'icon' => 'bi-clipboard-data', 'filters' => ['farm', 'batch'], 'build' => [self::class, 'birdInventory']],
@@ -34,6 +34,10 @@ class ReportService
             'supplier-ledger' => ['title' => 'Supplier ledger', 'perm' => $fin, 'icon' => 'bi-truck', 'filters' => ['date', 'supplier'], 'build' => [self::class, 'supplierLedger']],
             'profit-loss' => ['title' => 'Profit and loss', 'perm' => $fin, 'icon' => 'bi-graph-up-arrow', 'filters' => ['date', 'farm'], 'build' => [self::class, 'profitLoss'], 'no_search' => true],
         ];
+        foreach ($defs as &$d) {
+            $d['title'] = __($d['title']);
+        }
+        return $defs;
     }
 
     /** Validated filter values from the query string. */
@@ -329,28 +333,29 @@ class ReportService
     public static function profitLoss(array $f): array
     {
         $pl = FinanceService::profitAndLoss($f['from'], $f['to'], $f['farm']);
-        $rows = [['line' => 'Revenue', 'amount' => $pl['revenue'], 'bold' => true]];
+        $rows = [['line' => __('Revenue'), 'amount' => $pl['revenue'], 'bold' => true]];
         foreach ($pl['cogs_lines'] as $c) {
-            $rows[] = ['line' => '  Less: ' . self::costLabel($c['sub_type']), 'amount' => -$c['amt']];
+            $rows[] = ['line' => '  ' . __('Less: :item', ['item' => self::costLabel($c['sub_type'])]), 'amount' => -$c['amt']];
         }
-        $rows[] = ['line' => 'Gross profit', 'amount' => $pl['gross_profit'], 'bold' => true];
+        $rows[] = ['line' => __('Gross profit'), 'amount' => $pl['gross_profit'], 'bold' => true];
         foreach ($pl['opex_lines'] as $c) {
-            $rows[] = ['line' => '  Less: ' . $c['name'], 'amount' => -$c['amt']];
+            $rows[] = ['line' => '  ' . __('Less: :item', ['item' => $c['name']]), 'amount' => -$c['amt']];
         }
-        $rows[] = ['line' => 'Net profit', 'amount' => $pl['net_profit'], 'bold' => true];
-        $rows[] = ['line' => 'Not part of profit', 'amount' => null, 'bold' => true];
-        $rows[] = ['line' => '  Stock purchased (cost is counted when used or sold)', 'amount' => $pl['inventory_purchases']];
-        $rows[] = ['line' => '  Capital spending', 'amount' => $pl['capex']];
-        $rows[] = ['line' => '  Sales tax collected', 'amount' => $pl['tax_collected']];
+        $rows[] = ['line' => __('Net profit'), 'amount' => $pl['net_profit'], 'bold' => true];
+        $rows[] = ['line' => __('Not part of profit'), 'amount' => null, 'bold' => true];
+        $rows[] = ['line' => '  ' . __('Stock purchased (cost is counted when used or sold)'), 'amount' => $pl['inventory_purchases']];
+        $rows[] = ['line' => '  ' . __('Capital spending'), 'amount' => $pl['capex']];
+        $rows[] = ['line' => '  ' . __('Sales tax collected'), 'amount' => $pl['tax_collected']];
         return ['rows' => $rows, 'columns' => [['key' => 'line', 'label' => 'Line'], ['key' => 'amount', 'label' => 'Amount', 'type' => 'money']], 'statement' => true];
     }
 
     public static function costLabel(?string $sub): string
     {
-        return [
+        $labels = [
             'birds_sold' => 'Cost of birds sold', 'bird_mortality' => 'Cost of birds lost to mortality', 'bird_adjustment' => 'Cost of approved bird reductions', 'feed_consumed' => 'Feed consumed',
             'feed_wastage' => 'Feed wasted', 'feed_sold' => 'Cost of feed sold', 'medicine' => 'Medicine and vaccines used', 'product_sold' => 'Cost of products sold',
-        ][$sub] ?? label_of($sub);
+        ];
+        return isset($labels[$sub]) ? __($labels[$sub]) : label_of($sub);
     }
 
     /** Runs a report: returns columns, the page of rows, totals across all rows, and the count. */
@@ -396,6 +401,7 @@ class ReportService
             $limit = $page ? ' LIMIT ' . $perPage . ' OFFSET ' . (($page - 1) * $perPage) : ' LIMIT 10000';
             $slice = DB::all("$base ORDER BY {$b['order']}$limit", $params);
         }
-        return ['columns' => $b['columns'], 'rows' => $slice, 'totals' => $totals, 'count' => $count, 'note' => $b['note'] ?? null, 'statement' => !empty($b['statement'])];
+        $columns = array_map(fn ($c) => ['label' => __($c['label'])] + $c, $b['columns']);
+        return ['columns' => $columns, 'rows' => $slice, 'totals' => $totals, 'count' => $count, 'note' => $b['note'] ?? null, 'statement' => !empty($b['statement'])];
     }
 }

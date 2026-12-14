@@ -112,7 +112,7 @@ class Auth
     public static function authorize(string $perm): void
     {
         if (!self::can($perm)) {
-            throw new ForbiddenException('You do not have permission to do this.');
+            throw new ForbiddenException(__('You do not have permission to do this.'));
         }
     }
 

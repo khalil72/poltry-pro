@@ -81,6 +81,12 @@ class I18n
         return $out;
     }
 
+    /** The text in a given language, whatever the current one is (used to preview other languages side by side). */
+    public static function translateIn(string $code, string $text): string
+    {
+        return self::valid($code) ? (self::catalog($code)[$text] ?? $text) : $text;
+    }
+
     public static function has(string $text, ?string $code = null): bool
     {
         return isset(self::catalog($code ?? self::locale())[$text]);

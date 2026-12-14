@@ -23,7 +23,7 @@ class SecurityMiddleware
             if (time() - ($_SESSION['last_seen'] ?? 0) > $idle) {
                 Auth::logout();
                 Session::start();
-                Session::flash('info', 'You were signed out after a period of inactivity.');
+                Session::flash('info', __('You were signed out after a period of inactivity.'));
             } else {
                 $_SESSION['last_seen'] = time();
             }

@@ -5,8 +5,126 @@
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
+  var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Hero heading: each word rises in turn. The text itself is unchanged, only wrapped.
+  document.querySelectorAll('[data-split]').forEach(function (h) {
+    if (calm || h.children.length) return;
+    var words = h.textContent.trim().split(/\s+/);
+    h.textContent = '';
+    words.forEach(function (w, i) {
+      var s = document.createElement('span'); s.className = 'w'; s.style.setProperty('--i', i); s.textContent = w;
+      h.appendChild(s);
+      if (i < words.length - 1) h.appendChild(document.createTextNode(' '));
+    });
+    h.classList.add('is-split');
+  });
+
+  // Sections fade up as they scroll into view; items in the same grid follow one another.
+  var reveal = document.querySelectorAll('[data-reveal]');
+  if (calm || !('IntersectionObserver' in window)) {
+    reveal.forEach(function (el) { el.classList.add('is-in'); });
+  } else {
+    reveal.forEach(function (el) {
+      var sibs = Array.prototype.filter.call(el.parentNode.children, function (c) { return c.hasAttribute('data-reveal'); });
+      if (sibs.length > 2) el.style.setProperty('--d', (sibs.indexOf(el) % 4) * 0.08 + 's');
+    });
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); } });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    reveal.forEach(function (el) { io.observe(el); });
+    // Anything already above the fold or jumped past (links to #anchors, fast scrolling) shows at once.
+    var pending = 0;
+    function sweep() {
+      pending = 0;
+      reveal.forEach(function (el) { if (!el.classList.contains('is-in') && el.getBoundingClientRect().top < window.innerHeight) { el.classList.add('is-in'); io.unobserve(el); } });
+    }
+    window.addEventListener('scroll', function () { if (!pending) pending = requestAnimationFrame(sweep); }, { passive: true });
+    window.addEventListener('load', sweep);
+    window.addEventListener('beforeprint', function () { reveal.forEach(function (el) { el.classList.add('is-in'); }); });
+  }
+
+  // Hero picture leans gently toward the pointer (mouse and pen only).
+  var tilt = document.querySelector('[data-tilt]');
+  if (tilt && !calm && window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 992px)').matches) {
+    var stage = tilt.querySelector('.hero-stage'), rtl = document.documentElement.dir === 'rtl', raf = 0;
+    tilt.addEventListener('pointermove', function (ev) {
+      var r = tilt.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - 0.5, y = (ev.clientY - r.top) / r.height - 0.5;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(function () {
+        stage.style.setProperty('--ry', ((rtl ? 10 : -10) + x * 12).toFixed(2) + 'deg');
+        stage.style.setProperty('--rx', (5 - y * 10).toFixed(2) + 'deg');
+      });
+    });
+    tilt.addEventListener('pointerleave', function () { stage.style.removeProperty('--ry'); stage.style.removeProperty('--rx'); });
+  }
+
+  // "Welcome" in each language on the hero; goes round twice, then rests on the first.
+  var cycle = document.querySelector('[data-cycle]');
+  if (cycle && !calm) {
+    var words = cycle.children, at = 0, steps = 0;
+    var timer = setInterval(function () {
+      if (document.hidden) return;
+      words[at].classList.remove('is-on'); at = (at + 1) % words.length; words[at].classList.add('is-on');
+      if (++steps >= words.length * 2) clearInterval(timer);
+    }, 2200);
+  }
+
+  // Language preview: tabs with arrow keys, plays through the languages while in view until someone takes over.
+  var tabsBox = document.querySelector('[data-lang-tabs]');
+  if (tabsBox) {
+    var tabs = Array.prototype.slice.call(tabsBox.querySelectorAll('[role=tab]')), pauseBtn = document.querySelector('[data-lang-pause]');
+    var cur = Math.max(0, tabs.findIndex(function (t) { return t.getAttribute('aria-selected') === 'true'; })), dwell = 3600, auto = !calm, seen = false, loop = 0;
+    function show(i, focus) {
+      cur = (i + tabs.length) % tabs.length;
+      tabs.forEach(function (t, k) {
+        var on = k === cur, panel = document.getElementById(t.getAttribute('aria-controls'));
+        t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1;
+        panel.classList.toggle('is-active', on);
+      });
+      if (focus) tabs[cur].focus();
+    }
+    function stopAuto() {
+      auto = false; clearInterval(loop); tabsBox.classList.remove('is-auto');
+      if (pauseBtn) { pauseBtn.setAttribute('aria-pressed', 'true'); pauseBtn.querySelector('span').textContent = pauseBtn.dataset.play; pauseBtn.querySelector('i').className = 'bi bi-play-fill'; }
+    }
+    function startAuto() {
+      auto = true; clearInterval(loop);
+      tabsBox.style.setProperty('--dwell', dwell / 1000 + 's');
+      tabsBox.classList.remove('is-auto'); void tabsBox.offsetWidth; tabsBox.classList.add('is-auto');
+      loop = setInterval(function () {
+        if (document.hidden || !seen) return;
+        show(cur + 1);
+        tabsBox.classList.remove('is-auto'); void tabsBox.offsetWidth; tabsBox.classList.add('is-auto');
+      }, dwell);
+      if (pauseBtn) { pauseBtn.setAttribute('aria-pressed', 'false'); pauseBtn.querySelector('span').textContent = pauseBtn.dataset.pause; pauseBtn.querySelector('i').className = 'bi bi-pause-fill'; }
+    }
+    tabs.forEach(function (t, k) {
+      t.addEventListener('click', function () { stopAuto(); show(k); });
+      t.addEventListener('keydown', function (ev) {
+        var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+        if (document.documentElement.dir === 'rtl' && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) step = -step;
+        if (ev.key === 'Home') { ev.preventDefault(); stopAuto(); show(0, true); }
+        else if (ev.key === 'End') { ev.preventDefault(); stopAuto(); show(tabs.length - 1, true); }
+        else if (step) { ev.preventDefault(); stopAuto(); show(cur + step, true); }
+      });
+    });
+    if (pauseBtn && !calm) {
+      pauseBtn.hidden = false;
+      pauseBtn.addEventListener('click', function () { if (auto) stopAuto(); else startAuto(); });
+    }
+    if (auto && 'IntersectionObserver' in window) {
+      new IntersectionObserver(function (en) { seen = en[0].isIntersecting; }, { threshold: 0.3 }).observe(tabsBox.closest('section'));
+      startAuto();
+    }
+  }
+
+  // Back to top, smoothly when motion is welcome.
+  var up = document.querySelector('[data-to-top]');
+  if (up) up.addEventListener('click', function (ev) { ev.preventDefault(); window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' }); var s = document.querySelector('.skip'); if (s) s.focus({ preventScroll: true }); });
+
   // Remembers the language picked from the menu, for the dashboard sign-in page.
-  document.querySelectorAll('.lang-menu [data-locale]').forEach(function (a) {
+  document.querySelectorAll('.lang-menu [data-locale], .foot-langs [data-locale]').forEach(function (a) {
     a.addEventListener('click', function () {
       document.cookie = 'pp_locale=' + encodeURIComponent(a.dataset.locale) + ';path=' + (window.PP ? PP.cookiePath : '/') + ';max-age=31536000;samesite=lax';
     });

@@ -31,7 +31,7 @@ class RoleController extends AdminController
         $id = (int) $id;
         $role = DB::one('SELECT * FROM roles WHERE id=?', [$id]) ?? throw new NotFoundException();
         if ($role['slug'] === 'super_admin') {
-            throw new BusinessRuleException('Super Admin always has full access and cannot be changed.');
+            throw new BusinessRuleException(__('Super Admin always has full access and cannot be changed.'));
         }
         $ids = array_map('intval', (array) ($_POST['permissions'] ?? []));
         DB::transaction(function () use ($id, $ids, $role) {
@@ -42,7 +42,7 @@ class RoleController extends AdminController
             DB::update('roles', ['all_farms' => isset($_POST['all_farms']) ? 1 : 0], $id);
             Activity::log('update', 'role', $id, $role['name']);
         });
-        flash('success', 'Permissions updated.');
+        flash('success', __('Permissions updated.'));
         redirect('admin/roles');
     }
 }

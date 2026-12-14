@@ -22,6 +22,9 @@ class ReportController extends AdminController
 
     public function show(string $key): void
     {
+        if (Request::query('export') === 'pdf') {
+            PdfService::useSupportedLocale();
+        }
         $def = ReportService::definitions()[$key] ?? throw new NotFoundException();
         Auth::authorize($def['perm']);
         $f = ReportService::filters();
@@ -56,20 +59,20 @@ class ReportController extends AdminController
     {
         $parts = [];
         if ($f['from'] || $f['to']) {
-            $parts[] = ($f['from'] ? fdate($f['from']) : 'Start') . ' to ' . ($f['to'] ? fdate($f['to']) : 'today');
+            $parts[] = __(':from to :to', ['from' => $f['from'] ? fdate($f['from']) : __('Start'), 'to' => $f['to'] ? fdate($f['to']) : __('today')]);
         }
         if ($f['farm']) {
-            $parts[] = 'Farm: ' . \App\Core\Database::value('SELECT name FROM farms WHERE id=?', [$f['farm']]);
+            $parts[] = __('Farm') . ': ' . \App\Core\Database::value('SELECT name FROM farms WHERE id=?', [$f['farm']]);
         }
         if ($f['batch']) {
-            $parts[] = 'Batch: ' . \App\Core\Database::value('SELECT batch_code FROM batches WHERE id=?', [$f['batch']]);
+            $parts[] = __('Batch') . ': ' . \App\Core\Database::value('SELECT batch_code FROM batches WHERE id=?', [$f['batch']]);
         }
         if ($f['customer']) {
-            $parts[] = 'Customer: ' . \App\Core\Database::value('SELECT name FROM customers WHERE id=?', [$f['customer']]);
+            $parts[] = __('Customer') . ': ' . \App\Core\Database::value('SELECT name FROM customers WHERE id=?', [$f['customer']]);
         }
         if ($f['supplier']) {
-            $parts[] = 'Supplier: ' . \App\Core\Database::value('SELECT name FROM suppliers WHERE id=?', [$f['supplier']]);
+            $parts[] = __('Supplier') . ': ' . \App\Core\Database::value('SELECT name FROM suppliers WHERE id=?', [$f['supplier']]);
         }
-        return ($parts ? implode(' · ', $parts) : 'All dates') . ' · Generated ' . date('d M Y H:i');
+        return ($parts ? implode(' · ', $parts) : __('All dates')) . ' · ' . __('Generated :date', ['date' => date('d M Y H:i')]);
     }
 }

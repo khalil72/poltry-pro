@@ -20,4 +20,10 @@
   .stamp{color:#b02a37;font-weight:bold;font-size:15px;border:2px solid #b02a37;display:inline-block;padding:2px 10px;margin-top:6px}
   .no-print{margin:16px 0;text-align:center}
   @media print{.no-print{display:none}}
+  [dir=rtl] body{text-align:right}
+  [dir=rtl] .doc-mark{float:right;margin:0 0 0 10px}
+  [dir=rtl] .doc-title{text-align:left}
+  [dir=rtl] table.items th{text-align:right}
+  [dir=rtl] .r{text-align:left !important}
+  [dir=rtl] table.sum{margin-left:0;margin-right:54%}
 </style>

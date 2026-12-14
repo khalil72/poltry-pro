@@ -29,7 +29,7 @@ class OperationsController extends AdminController
             'veterinarian' => mb_substr((string) Request::input('veterinarian', ''), 0, 120) ?: null,
             'notes' => mb_substr((string) Request::input('notes', ''), 0, 255) ?: null,
         ]);
-        flash('success', 'Vaccination marked as given.');
+        flash('success', __('Vaccination marked as given.'));
         redirect('admin/vaccination-records');
     }
 
@@ -58,7 +58,7 @@ class OperationsController extends AdminController
     {
         $date = (string) Request::input('date');
         if (!\DateTime::createFromFormat('Y-m-d', $date) || $date > date('Y-m-d')) {
-            throw new BusinessRuleException('Choose a valid date that is not in the future.');
+            throw new BusinessRuleException(__('Choose a valid date that is not in the future.'));
         }
         $statuses = ['present', 'absent', 'leave', 'half_day'];
         $allowed = array_column(DB::all('SELECT id FROM employees WHERE deleted_at IS NULL' . Auth::scopeSql('farm_id', 'organisation_id')), 'id');
@@ -74,7 +74,7 @@ class OperationsController extends AdminController
                 );
             }
         });
-        flash('success', 'Attendance saved.');
+        flash('success', __('Attendance saved.'));
         redirect('admin/attendance/mark?date=' . urlencode($date));
     }
 }

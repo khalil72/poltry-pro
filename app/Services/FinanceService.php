@@ -58,7 +58,7 @@ class FinanceService
     public static function transferBetweenAccounts(array $d): int
     {
         if ((int) $d['from_account_id'] === (int) $d['to_account_id']) {
-            throw new BusinessRuleException('Choose two different accounts.');
+            throw new BusinessRuleException(__('Choose two different accounts.'));
         }
         Tenant::assertOwns('accounts', (int) $d['from_account_id'], 'an account');
         Tenant::assertOwns('accounts', (int) $d['to_account_id'], 'an account');
@@ -78,7 +78,7 @@ class FinanceService
         DB::transaction(function () use ($id) {
             $t = DB::one('SELECT * FROM account_transfers WHERE id=? AND organisation_id=? FOR UPDATE', [$id, Tenant::id()]);
             if (!$t || $t['status'] !== 'posted') {
-                throw new BusinessRuleException('This transfer is already cancelled.');
+                throw new BusinessRuleException(__('This transfer is already cancelled.'));
             }
             self::reverse('account_transfer', $id);
             DB::update('account_transfers', ['status' => 'cancelled'], $id);

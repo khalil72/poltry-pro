@@ -29,7 +29,7 @@ class VaccinationService
     {
         $b = DB::one('SELECT farm_id FROM batches WHERE id=?', [$d['batch_id']]);
         if (!$b) {
-            throw new BusinessRuleException('Choose a batch.');
+            throw new BusinessRuleException(__('Choose a batch.'));
         }
         Auth::assertFarm((int) $b['farm_id']);
         return DB::insert('vaccination_records', [
@@ -44,12 +44,12 @@ class VaccinationService
         DB::transaction(function () use ($id, $d) {
             $r = DB::one('SELECT * FROM vaccination_records WHERE id=? FOR UPDATE', [$id]);
             if (!$r || !in_array($r['status'], ['scheduled', 'missed'], true)) {
-                throw new BusinessRuleException('This vaccination has already been closed.');
+                throw new BusinessRuleException(__('This vaccination has already been closed.'));
             }
             Auth::assertFarm((int) $r['farm_id']);
             $date = $d['given_date'] ?: date('Y-m-d');
             if ($date > date('Y-m-d')) {
-                throw new BusinessRuleException('The date given cannot be in the future.');
+                throw new BusinessRuleException(__('The date given cannot be in the future.'));
             }
             $v = DB::one('SELECT * FROM vaccinations WHERE id=?', [$r['vaccination_id']]);
             $doses = (float) ($d['doses'] ?? 0);
@@ -74,7 +74,7 @@ class VaccinationService
         DB::transaction(function () use ($id, $reason) {
             $r = DB::one('SELECT * FROM vaccination_records WHERE id=? FOR UPDATE', [$id]);
             if (!$r || $r['status'] === 'cancelled') {
-                throw new BusinessRuleException('This vaccination is already cancelled.');
+                throw new BusinessRuleException(__('This vaccination is already cancelled.'));
             }
             Auth::assertFarm((int) $r['farm_id']);
             if ($r['usage_id']) {

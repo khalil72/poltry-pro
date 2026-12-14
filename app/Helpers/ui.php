@@ -18,10 +18,10 @@ function render_cell(array $c, array $row): string
     $v = $row[$c['key']] ?? null;
     $type = $c['type'] ?? 'text';
     $html = match ($type) {
-        'money' => $v === null ? '—' : e(money($v, false)),
-        'number' => $v === null ? '—' : e(num($v)),
-        'decimal' => $v === null ? '—' : e(num($v, 2)),
-        'signed' => '<span class="' . ((float) $v < 0 ? 'text-danger' : 'text-success') . '">' . ((float) $v > 0 ? '+' : '') . e(num($v, $c['decimals'] ?? 0)) . '</span>',
+        'money' => $v === null ? '—' : '<span dir="ltr">' . e(money($v, false)) . '</span>',
+        'number' => $v === null ? '—' : '<span dir="ltr">' . e(num($v)) . '</span>',
+        'decimal' => $v === null ? '—' : '<span dir="ltr">' . e(num($v, 2)) . '</span>',
+        'signed' => '<span dir="ltr" class="' . ((float) $v < 0 ? 'text-danger' : 'text-success') . '">' . ((float) $v > 0 ? '+' : '') . e(num($v, $c['decimals'] ?? 0)) . '</span>',
         'date' => e(fdate($v)),
         'datetime' => $v ? e(fdate($v) . ' ' . date('H:i', strtotime($v))) : '—',
         'badge' => status_badge($v),
